@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = (() => { try { return path.dirname(fileURLToPath(import.meta.url)); } catch { return ''; } })();
 const HELP = `Sweepy for the terminal and for AI agents (MCP). Everything is read-only except \`sweepy clean\`,
 which asks you first and cleans through the Sweepy app's own checks. Agents (MCP) can only plan.
 
@@ -31,13 +32,14 @@ const COMPILED = !fs.existsSync(path.join(here, 'scan.mjs'));
 const VERSION = typeof SWEEPY_VERSION !== 'undefined' ? SWEEPY_VERSION : (() => { try { return JSON.parse(fs.readFileSync(path.join(here, 'src-tauri/tauri.conf.json'), 'utf8')).version; } catch { return '0.0.0'; } })();
 const scanArgs = (args) => (COMPILED ? ['__scan', ...args] : [path.join(here, 'scan.mjs'), ...args]);
 if (process.argv[2] === '__scan') { process.argv.splice(2, 1); await import('./scan.mjs'); process.exit(process.exitCode || 0); }
-const LINUX = (process.env.SWEEPY_OS || process.platform) === 'linux';
+const OS = process.env.SWEEPY_OS || process.platform, LINUX = OS === 'linux', WIN = OS === 'win32';
 // the app's own scan (Tauri's app data folder)
-const APP_SCAN = LINUX ? path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'sh.sweepy.app/scan.json') : path.join(os.homedir(), 'Library/Application Support/sh.sweepy.app/scan.json');
-// ponytail: the words are written for a Mac; on Linux everything printed is reworded on the way out (one place, not 40 strings)
-if (LINUX) {
+const APP_SCAN = WIN ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData/Roaming'), 'sh.sweepy.app/scan.json') : LINUX ? path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share'), 'sh.sweepy.app/scan.json') : path.join(os.homedir(), 'Library/Application Support/sh.sweepy.app/scan.json');
+// ponytail: the words are written for a Mac; on Linux and Windows everything printed is reworded on the way out (one place, not 40 strings)
+if (LINUX || WIN) {
   const words = (t) => typeof t !== 'string' ? t : t.replace(/macOS’s own window/g, 'your system’s password prompt').replace(/\bMac password\b/g, 'password')
-    .replace(/\bSweepy Mac app\b/g, 'Sweepy app').replace(/\b(this|your|the) Mac\b/g, '$1 computer').replace(/\bFinder\b/g, 'Files');
+    .replace(/\bSweepy Mac app\b/g, 'Sweepy app').replace(/\b(this|your|the) Mac\b/g, WIN ? '$1 PC' : '$1 computer').replace(/\bFinder\b/g, WIN ? 'File Explorer' : 'Files')
+    .replace(/\bthe Trash\b/g, WIN ? 'the Recycle Bin' : 'the Trash');
   for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = (t, ...a) => w(words(t), ...a); }
   const log = console.log; console.log = (...a) => log(...a.map(words));
 }
@@ -199,7 +201,7 @@ const bold = c(1), dim = c(2), green = c(32), yellow = c(33), red = c(31), purpl
 const LV = { safe: green, careful: yellow, caution: yellow, trim: purple, risky: red, review: yellow, fine: green, IT: dim, macOS: dim, system: purple, you: dim };
 const tilde = (t) => String(t || '').split(os.homedir()).join('~');
 // numbers shown in a list stay valid for `sweepy plan 3` (kept in ~/Library/Caches/sweepy, ~/.cache/sweepy on Linux)
-const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
+const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), WIN ? 'AppData/Local/sweepy/last.json' : LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
 const remember = (ids) => { try { fs.mkdirSync(path.dirname(LAST), { recursive: true }); fs.writeFileSync(LAST, JSON.stringify(ids)); } catch {} };
 const recall = () => { try { return JSON.parse(fs.readFileSync(LAST, 'utf8')); } catch { return []; } };
 const out = (data, text) => console.log(JSON_OUT ? JSON.stringify(data, null, 2) : text(data));
@@ -261,7 +263,7 @@ function appScan() {
   }
   return JSON.parse(fs.readFileSync(APP_SCAN, 'utf8'));
 }
-function appBinary() { return [...(COMPILED ? [path.join(path.dirname(process.execPath), 'sweepy')] : []), '/Applications/Sweepy.app/Contents/MacOS/sweepy', '/usr/bin/sweepy', path.join(os.homedir(), 'Applications/Sweepy.app/Contents/MacOS/sweepy'),
+function appBinary() { return [...(COMPILED ? [path.join(path.dirname(process.execPath), WIN ? 'sweepy.exe' : 'sweepy')] : []), '/Applications/Sweepy.app/Contents/MacOS/sweepy', '/usr/bin/sweepy', path.join(os.homedir(), 'Applications/Sweepy.app/Contents/MacOS/sweepy'),
   path.join(here, 'src-tauri/target/release/bundle/macos/Sweepy.app/Contents/MacOS/sweepy'), path.join(here, 'src-tauri/target/release/sweepy')].find((f) => fs.existsSync(f)); }
 function cleanList(S) { return bySize([...cleanables(S), ...(S.system || []), ...dockerItems(S)].filter((x) => x.action && !(Array.isArray(x.action) && !x.action.length)))
   .concat((S.leftovers || []).map((l) => ({ ...l, bytes: l.rss, level: 'safe' }))); }

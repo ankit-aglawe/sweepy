@@ -91,3 +91,4 @@ check3('Trash emptied as files + info', () => assert.deepEqual(S3.mac.find((x) =
 check3('editor sharing switch points at ~/.config', () => assert.equal(S3.privacy.settings.find((x) => x.id === 'ed-code')?.file, '~/.config/Code/User/settings.json'));
 fs.rmSync(lx, { recursive: true, force: true });
 console.log(`ok: Linux (${ok3.length}: ${ok3.join(', ')})`);
+

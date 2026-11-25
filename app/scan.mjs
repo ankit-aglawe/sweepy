@@ -6,18 +6,23 @@ import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // SWEEPY_HOME points the scan at a pretend home folder (test/fixtures/home) to test detection
 const FIXTURE = !!process.env.SWEEPY_HOME;
 const H = process.env.SWEEPY_HOME || os.homedir();
-const here = path.dirname(new URL(import.meta.url).pathname);
-// Linux keeps the same things in the XDG folders; SWEEPY_OS=linux|darwin pretends (tests)
-const LINUX = (process.env.SWEEPY_OS || process.platform) === 'linux';
+const here = (() => { try { return path.dirname(fileURLToPath(import.meta.url)); } catch { return ''; } })();
+// Linux keeps the same things in the XDG folders, Windows in AppData; SWEEPY_OS=linux|win32|darwin pretends (tests)
+const OS = process.env.SWEEPY_OS || process.platform, LINUX = OS === 'linux', WIN = OS === 'win32';
 const SH = process.env.SHELL || '/bin/sh'; // the person's login shell (zsh on a Mac, often bash on Linux)
 const XDG = [[/^Library\/Application Support\//, '.config/'], [/^Library\/Caches\/Yarn$/, '.cache/yarn'], [/^Library\/Caches\b/, '.cache'], [/^Library\/Preferences\//, '.config/'],
   [/^Library\/pnpm\//, '.local/share/pnpm/'], [/^\.Trash$/, '.local/share/Trash/files'], [/^Movies$/, 'Videos'], [/^Library\/Containers\/com\.docker\.docker\/Data\/vms\//, '.docker/desktop/vms/']];
-// a path in the home folder, written the Mac way; on Linux, Mac-only places (Xcode, iPhone backups…) simply don't exist
-const L = (p) => path.join(H, LINUX ? XDG.reduce((x, [re, to]) => x.replace(re, to), p) : p);
+const APPDATA = [[/^Library\/Application Support\//, 'AppData/Roaming/'], [/^Library\/Caches\/ms-playwright$/, 'AppData/Local/ms-playwright'], [/^Library\/Caches\/pip$/, 'AppData/Local/pip/Cache'],
+  [/^Library\/Caches\/Yarn$/, 'AppData/Local/Yarn/Cache'], [/^Library\/Caches\b/, 'AppData/Local'], [/^Library\/Preferences\/nextjs-nodejs\//, 'AppData/Roaming/nextjs-nodejs/Config/'],
+  [/^Library\/pnpm\//, 'AppData/Local/pnpm/'], [/^\.npm\/_cacache$/, 'AppData/Local/npm-cache/_cacache'], [/^\.npm\/_npx$/, 'AppData/Local/npm-cache/_npx'], [/^\.cache\/uv$/, 'AppData/Local/uv/cache'],
+  [/^Movies$/, 'Videos'], [/^Library\/Containers\/com\.docker\.docker\/Data\/vms\/0\/data$/, 'AppData/Local/Docker/wsl']];
+// a path in the home folder, written the Mac way; on Linux and Windows, Mac-only places (Xcode, iPhone backups…) simply don't exist
+const L = (p) => path.join(H, LINUX ? XDG.reduce((x, [re, to]) => x.replace(re, to), p) : WIN ? APPDATA.reduce((x, [re, to]) => x.replace(re, to), p) : p);
 const tilde = (p) => p.replace(H, '~');
 const q = (p) => `'${p.replace(/'/g, `'\\''`)}'`;
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
@@ -25,13 +30,52 @@ const exists = (p) => { try { fs.accessSync(p); return true; } catch { return fa
 const T0 = Date.now(); let TL = T0, TS = 'start';
 const mark = (name) => { if (process.env.SWEEPY_PROFILE) process.stderr.write(`${TS.padEnd(14)} ${String(Date.now() - TL).padStart(6)} ms\n`); TL = Date.now(); TS = name; };
 const run = (cmd, args, timeout = 8000) => {
+  if (WIN && cmd === 'find') return jsFind(args);
   if (FIXTURE && ['docker', 'ps', 'lsof', 'ss', 'ollama', SH, 'plutil', 'sysctl', 'memory_pressure', 'colima', 'systemctl', 'journalctl'].includes(cmd)) return null; // test mode: only the pretend home
   try { return execFileSync(cmd, args, { timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }); }
   catch { return null; }
 };
 const readJSON = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const ls = (p) => { try { return fs.readdirSync(p, { withFileTypes: true }); } catch { return []; } };
-const has = (bin) => !!run('/bin/sh', ['-lc', `command -v ${bin}`], 3000)?.trim();
+// Windows: open TCP connections from netstat ([state, local, remote, pid]) and program names by pid (tasklist)
+const netstat = () => (run('netstat', ['-ano'], 10000) || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c[0] === 'TCP' && c.length >= 5).map((c) => [c[3], c[1], c[2], c[4]]);
+const winNames = () => new Map((run('tasklist', ['/fo', 'csv', '/nh'], 10000) || '').split('\n').map((l) => l.match(/^"([^"]+)","(\d+)"/)).filter(Boolean).map((m) => [m[2], m[1].replace(/\.exe$/i, '')]));
+const has = (bin) => !!(WIN ? run('where', [bin], 3000) : run('/bin/sh', ['-lc', `command -v ${bin}`], 3000))?.trim();
+
+// Windows has no find(1). This covers exactly the expressions used in this file: roots, -mindepth/-maxdepth, -type d|f,
+// -name (several joined by -o), -prune, -not -path '*/x/*', -mtime +N (days), -size +NM. Links are never followed.
+// ponytail: a small subset on purpose; add an option here when a new find call needs it.
+function jsFind(args) {
+  const roots = [], o = { names: [], notIn: [] };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i], v = args[i + 1];
+    if (a === '-maxdepth') { o.max = +v; i++; } else if (a === '-mindepth') { o.min = +v; i++; } else if (a === '-type') { o.type = v; i++; }
+    else if (a === '-name') { o.names.push(v); i++; } else if (a === '-prune') o.prune = true; else if (a === '-mtime') { o.days = +v.replace('+', ''); i++; }
+    else if (a === '-size') { o.size = parseFloat(v.slice(1)) * 1048576; i++; } else if (a === '-path') { o.notIn.push(v.replace(/^\*\/|\/\*$/g, '')); i++; }
+    else if (!a.startsWith('-') && !['(', ')', '-o', '-not', '-print'].includes(a)) roots.push(a);
+  }
+  const out = [], now = Date.now();
+  const walk = (dir, depth) => {
+    for (const e of ls(dir)) {
+      const p = path.join(dir, e.name), d = depth + 1, isDir = e.isDirectory();
+      if (o.notIn.includes(e.name) && isDir) continue;
+      let hit = d >= (o.min || 0) && (!o.type || (o.type === 'd' ? isDir : e.isFile())) && (!o.names.length || o.names.includes(e.name));
+      if (hit && (o.days != null || o.size != null)) { try { const st = fs.lstatSync(p); hit = (o.days == null || now - st.mtimeMs > o.days * 864e5) && (o.size == null || st.size > o.size); } catch { hit = false; } }
+      if (hit) out.push(p);
+      if (isDir && !(hit && o.prune) && (o.max == null || d < o.max)) walk(p, d);
+    }
+  };
+  for (const r of roots) walk(r, 0);
+  return out.join('\n');
+}
+// Windows has no du either: add up file sizes (links not followed)
+async function jsSize(p) {
+  let t = 0;
+  const step = async (d) => { let es; try { es = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return; }
+    await Promise.all(es.map(async (e) => { const f = path.join(d, e.name); if (e.isDirectory()) return step(f); if (e.isFile()) { try { t += (await fs.promises.lstat(f)).size; } catch {} } })); };
+  try { const st = await fs.promises.lstat(p); if (!st.isDirectory()) return st.size; } catch { return null; }
+  await step(p); return t;
+}
 
 const SECRET_NAME = /key|token|secret|password|passwd|auth|credential/i;
 const redact = (t) => String(t || '')
@@ -48,19 +92,23 @@ const toTrash = (...paths) => ({ kind: 'trash', paths }); // "Careful" items: re
 const delOr = (level, ...paths) => (level === 'caution' ? toTrash(...paths) : del(...paths));
 const tool = (bin, args, cwd) => (cwd ? { kind: 'tool', bin, args, cwd } : { kind: 'tool', bin, args });
 const toolOf = (line) => { const [bin, ...args] = line.split(' '); return tool(bin, args); }; // fixed commands written in this file only
+// Windows startup items: your Run key and Startup folder; turning one off flips Task Manager's own Disable switch
+const WIN_RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', WIN_APPROVED = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved';
 const EMPTY_TRASH = LINUX ? del(L('.local/share/Trash/files'), L('.local/share/Trash/info')) : tool('osascript', ['-e', 'tell application "Finder" to empty trash']);
 const word = (x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : q(x));
 const show = (a) => !a ? '' : a.kind === 'delete' ? a.paths.map((p) => `rm -rf ${q(p)}`).join(' && ')
   : a.kind === 'trash' ? a.paths.map((p) => LINUX ? `gio trash ${q(p)}` : `mv ${q(p)} ~/.Trash/`).join(' && ')
   : a.kind === 'tool' ? (a.cwd ? `cd ${q(a.cwd)} && ` : '') + [a.bin, ...a.args].map(word).join(' ')
   : a.kind === 'prune' ? `find ${q(a.dir)} -type f -mtime +${a.days} -not -path '*/memory/*' -delete`
-  : a.kind === 'kill' ? `kill ${a.pid}` : a.kind === 'startup' ? (!LINUX ? `launchctl bootout gui/$(id -u) ${q(a.path)} && mv ${q(a.path)} ~/.Trash/`
+  : a.kind === 'kill' ? (WIN ? `taskkill /PID ${a.pid} /F` : `kill ${a.pid}`) : a.kind === 'startup' && WIN ? `reg add "${WIN_APPROVED}\\${a.path.startsWith(WIN_RUN) ? 'Run' : 'StartupFolder'}" /v "${a.path.split(/[\\/]/).pop()}" /t REG_BINARY /d 030000000000000000000000 /f`
+  : a.kind === 'startup' ? (!LINUX ? `launchctl bootout gui/$(id -u) ${q(a.path)} && mv ${q(a.path)} ~/.Trash/`
     : (a.path.endsWith('.service') ? `systemctl --user disable --now ${q(path.basename(a.path))} && ` : '') + `gio trash ${q(a.path)}`) : '';
 
 // du -sk for many paths in one go -> {path: bytes}
 // folder sizes with du: small batches, six at a time (du is mostly waiting on the disk, so parallel is much faster)
 async function sizes(paths, timeout = 90000) {
   const ok = paths.filter(exists), res = {}, batches = [];
+  if (WIN) { for (let i = 0; i < ok.length; i += 6) await Promise.all(ok.slice(i, i + 6).map(async (p) => { const b = await jsSize(p); if (b != null) res[p] = b; })); return res; }
   for (let i = 0; i < ok.length; i += 8) batches.push(ok.slice(i, i + 8));
   const one = (b) => new Promise((done) => execFile('du', ['-sk', ...b], { timeout, encoding: 'utf8', maxBuffer: 64e6 }, (_, out) => {
     // du exits non-zero if any folder is unreadable (e.g. Trash without Full Disk Access): keep the rest
@@ -85,18 +133,18 @@ async function sizesCached(paths) {
 }
 const saveSizeCache = () => { if (FIXTURE) return; try { fs.mkdirSync(path.dirname(SIZE_CACHE), { recursive: true }); const keep = Object.fromEntries(Object.entries(sizeCache).filter(([, c]) => Date.now() - c.t < 7 * 864e5)), tmp = `${SIZE_CACHE}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(keep)); fs.renameSync(tmp, SIZE_CACHE); } catch {} };
 // start a slow command now and pick up its output later (same rules as run(): null on failure or in test mode)
-const runLater = (cmd, args, timeout = 8000) => (FIXTURE && cmd === 'memory_pressure') ? Promise.resolve(null)
+const runLater = (cmd, args, timeout = 8000) => (FIXTURE && cmd === 'memory_pressure') ? Promise.resolve(null) : (WIN && cmd === 'find') ? Promise.resolve(jsFind(args))
   : new Promise((done) => execFile(cmd, args, { timeout, encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => done(e && !out ? null : String(out || ''))));
 
 const SCAN_VERSION = 15; // bump when the scan's shape changes (the app and CLI rescan older ones)
-const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : 'mac', scannedAt: new Date().toISOString() };
+const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : WIN ? 'windows' : 'mac', scannedAt: new Date().toISOString() };
 
 mark('caches');
 // ---------- Caches ----------
 // the project search and memory_pressure don't depend on anything: start them now, read them later
 const PROJECT_ROOTS = ['Desktop', 'Documents', 'Developer', 'code', 'Code', 'projects', 'Projects', 'dev', 'work', 'src', 'repos', 'GitHub', 'workspace', 'Sites'].map(L).filter(exists);
 const projectFind = PROJECT_ROOTS.length ? runLater('find', [...PROJECT_ROOTS, '-maxdepth', '6', '-type', 'd', '(', '-name', 'node_modules', '-o', '-name', '.venv', '-o', '-name', '.next', '-o', '-name', 'target', '-o', '-name', '.turbo', ')', '-prune', '-print'], 40000) : Promise.resolve('');
-const pressureLater = FIXTURE || LINUX ? Promise.resolve(null) : runLater('memory_pressure', [], 8000);
+const pressureLater = FIXTURE || LINUX || WIN ? Promise.resolve(null) : runLater('memory_pressure', [], 8000);
 const WT_ROOTS = [...PROJECT_ROOTS, L('.cache'), L('.claude'), ...ls(H).filter((e) => e.isDirectory() && /(-wt|worktrees?)$/.test(e.name)).map((e) => L(e.name))].filter(exists);
 const gitFind = runLater('find', [...WT_ROOTS, '-maxdepth', '5', '-name', '.git', '-type', 'f', '-not', '-path', '*/node_modules/*'], 30000);
 const oldFind = Object.fromEntries([L('.claude/projects'), L('.codex/sessions')].map((dir) => [dir, exists(dir) ? runLater('find', [dir, '-type', 'f', '-mtime', '+7', '-not', '-path', '*/memory/*'], 20000) : Promise.resolve('')]));
@@ -117,7 +165,10 @@ const KNOWN_HOSTS = [
 ];
 const AI_PROC = /^(claude|codex|cursor|chatgpt|ollama|gemini|windsurf|opencode|goose|kimi|copilot|lm studio|zed|cline|aider)/i;
 async function privacy() {
-  const conns = !LINUX ? run('lsof', ['+c', '0', '-nP', '-iTCP', '-sTCP:ESTABLISHED'], 8000) || '' : (() => {
+  const conns = WIN ? (() => { // the same lines the app parses: "<command> <pid> ->ip:port"
+    const names = winNames(), lines = netstat().filter((c) => c[0] === 'ESTABLISHED').map(([, , to, pid]) => `${(names.get(pid) || '?').replace(/ /g, '\\x20')} ${pid} ->${to}`);
+    return lines.length ? 'COMMAND PID NAME\n' + lines.join('\n') : '';
+  })() : !LINUX ? run('lsof', ['+c', '0', '-nP', '-iTCP', '-sTCP:ESTABLISHED'], 8000) || '' : (() => {
     const lines = (run('ss', ['-Htnp', 'state', 'established'], 8000) || '').split('\n').map((l) => { // Recv-Q Send-Q Local Peer users:(("name",pid=N,fd=N))
       const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/);
       return u && c[3] ? `${u[1].replace(/ /g, '\\x20')} ${u[2]} ->${c[3].replace(/^\[::ffff:([\d.]+)\]/, '$1')}` : '';
@@ -321,7 +372,25 @@ if (LINUX) {
       cmd: scope === 'you' ? show({ kind: 'startup', path: f }) : unit ? `sudo systemctl disable --now ${q(e.name)}` : `sudo mv ${q(f)} ${q(f + '.disabled')}` });
   }
 }
-for (const [dir, scope] of LINUX ? [] : FIXTURE ? [[L('Library/LaunchAgents'), 'you']] : [[L('Library/LaunchAgents'), 'you'], ['/Library/LaunchAgents', 'all'], ['/Library/LaunchDaemons', 'system']]) {
+if (WIN) { // test mode: only the Startup folder (no registry)
+  const vals = (key) => FIXTURE ? [] : vals0(key), vals0 = (key) => [...(run('reg', ['query', key], 5000) || '').matchAll(/^ {4}(.+?) {4}(REG_\w+) {4}(.*)$/gm)].map((m) => ({ name: m[1], data: m[3].trim() }));
+  const off = (sub) => new Set(vals(`${WIN_APPROVED}\\${sub}`).filter((v) => parseInt(v.data.slice(0, 2), 16) % 2).map((v) => v.name)); // odd first byte = disabled
+  const exe = (cmd) => (cmd.match(/^"([^"]+)"/) || [])[1] || cmd.split(/\s+/)[0] || '';
+  const add = (o) => data.startup.push({ runAtLoad: true, keepAlive: false, ...o, id: 'start-' + o.label, name: o.label.replace(/\.lnk$/i, ''), managed: !!o.managed, missing: !o.managed && /^[A-Za-z]:\\/.test(o.program || '') && !exists(o.program), program: tilde(o.program || '') });
+  const offRun = off('Run'), offFolder = off('StartupFolder');
+  for (const v of vals(WIN_RUN).filter((v) => !offRun.has(v.name))) {
+    const action = { kind: 'startup', path: `${WIN_RUN}\\${v.name}` };
+    add({ label: v.name, scope: 'you', program: exe(v.data), path: action.path, action, cmd: show(action) });
+  }
+  const folder = L('AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup');
+  for (const e of ls(folder).filter((e) => e.isFile() && !offFolder.has(e.name) && e.name !== 'desktop.ini')) {
+    const action = { kind: 'startup', path: path.join(folder, e.name) };
+    add({ label: e.name, scope: 'you', path: tilde(action.path), action, cmd: show(action) });
+  }
+  // for everyone (HKLM): shown, not changed from Sweepy (IT tools and drivers live here)
+  if (!FIXTURE) for (const v of vals(WIN_RUN.replace('HKCU', 'HKLM'))) add({ label: v.name, scope: 'all', program: exe(v.data), managed: MANAGED.test(v.name + ' ' + v.data), path: WIN_RUN.replace('HKCU', 'HKLM'), action: null, cmd: '' });
+}
+for (const [dir, scope] of LINUX || WIN ? [] : FIXTURE ? [[L('Library/LaunchAgents'), 'you']] : [[L('Library/LaunchAgents'), 'you'], ['/Library/LaunchAgents', 'all'], ['/Library/LaunchDaemons', 'system']]) {
   for (const e of ls(dir).filter((e) => e.name.endsWith('.plist'))) {
     const f = path.join(dir, e.name);
     let j = {}; try { j = JSON.parse(run('plutil', ['-convert', 'json', '-o', '-', f], 3000) || '{}'); } catch {}
@@ -341,7 +410,7 @@ mark('docker');
 const dock = { installed: has('docker'), running: false, containers: [], images: [], volumes: [], df: [] };
 // which engine runs Docker here, so the app can say "Colima is stopped" rather than always naming Docker Desktop
 const dockCtx = dock.installed ? (run('docker', ['context', 'show'], 3000) || '').trim() : ''; // the engine Docker actually talks to
-dock.engine = /colima/.test(dockCtx) ? 'Colima' : /orbstack/.test(dockCtx) ? 'OrbStack' : /desktop/.test(dockCtx) || (dockCtx === 'default' && exists('/Applications/Docker.app')) ? 'Docker Desktop' : has('colima') ? 'Colima' : 'Docker';
+dock.engine = /colima/.test(dockCtx) ? 'Colima' : /orbstack/.test(dockCtx) ? 'OrbStack' : /desktop/.test(dockCtx) || (dockCtx === 'default' && (exists('/Applications/Docker.app') || exists('C:/Program Files/Docker/Docker'))) ? 'Docker Desktop' : has('colima') ? 'Colima' : 'Docker';
 // a busy Mac can make Docker (often inside a VM) slow to answer: try again with a longer wait before calling it off
 const dockInfo = dock.installed && (run('docker', ['info', '--format', '{{.ServerVersion}}'], 6000) || run('docker', ['info', '--format', '{{.ServerVersion}}'], 15000));
 if (dock.installed && !dockInfo) dock.state = dock.engine === 'Colima' && /^default\s+Running/m.test(run('colima', ['list'], 5000) || '') ? 'busy' : 'stopped';
@@ -374,15 +443,24 @@ const kinds = [
   [/ollama/i, 'Ollama'], [/LM Studio|(^|\/)lms /i, 'LM Studio'],
   [/jupyter|uvicorn|gradio|streamlit|fastapi|flask/i, 'Python server'], [/mcp/i, 'MCP'],
 ];
-const ps = (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,command=']) || '').split('\n');
 const PS_LINE = /^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+[\d:]{8}\s+\d{4})\s+(.+)$/;
-const byPid = new Map(ps.map((l) => l.trim().match(PS_LINE)).filter(Boolean).map((m) => [+m[1], m]));
+// rows shaped like a PS_LINE match: [, pid, ppid, rss KB, elapsed, start time, command]
+// Windows: one PowerShell call for processes (start time as ISO text, the same text Stop checks) and the page file
+const winPS = WIN && !FIXTURE ? (() => { try { return JSON.parse(run('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+  "$p = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,SessionId,Name,CommandLine,@{n='Started';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}}; " +
+  "$f = Get-CimInstance Win32_PageFileUsage | Select-Object AllocatedBaseSize,CurrentUsage; @{p=@($p); f=@($f)} | ConvertTo-Json -Compress -Depth 3"], 30000) || 'null'); } catch { return null; } })() : null;
+const elapsed = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), t = [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':'); return d ? `${d}-${t}` : t; };
+const psRows = WIN ? (winPS?.p || []).filter((x) => x.ProcessId).map((x) => ['', String(x.ProcessId), String(x.ParentProcessId), String(Math.round((x.WorkingSetSize || 0) / 1024)),
+  elapsed(Date.now() - Date.parse(x.Started || 0)), x.Started || '', (x.CommandLine || x.Name || '').replace(/\\/g, '/').replace(/"/g, '').replace(/\.exe\b/gi, '')])
+  : (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,command=']) || '').split('\n').map((l) => l.trim().match(PS_LINE)).filter(Boolean);
+const byPid = new Map(psRows.map((m) => [+m[1], m]));
 // owner of each process: Running lists only yours (system helpers like com.docker.vmnetd run as root and can't be stopped by you)
-const uidOf = new Map((run('ps', ['axo', 'pid=,uid=']) || '').split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((a) => a.length === 2));
-const mine = (pid) => FIXTURE || uidOf.get(pid) === process.getuid();
+const mySession = WIN ? (winPS?.p || []).find((x) => x.ProcessId === process.pid)?.SessionId : null; // Windows: your processes run in your session; services in session 0
+const sessionOf = new Map((winPS?.p || []).map((x) => [x.ProcessId, x.SessionId]));
+const uidOf = WIN ? new Map() : new Map((run('ps', ['axo', 'pid=,uid=']) || '').split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((a) => a.length === 2));
+const mine = (pid) => FIXTURE || (WIN ? mySession != null && sessionOf.get(pid) === mySession : uidOf.get(pid) === process.getuid());
 data.processes = [];
-for (const line of ps) {
-  const m = line.trim().match(PS_LINE);
+for (const m of psRows) {
   if (!m || +m[1] === process.pid || !mine(+m[1])) continue;
   const k = kinds.find(([re]) => re.test(m[6].slice(0, 200)));
   if (!k || /\bps -axo\b/.test(m[6])) continue;
@@ -461,7 +539,11 @@ const memsize = num(run('sysctl', ['-n', 'hw.memsize'], 3000));
 const swap = run('sysctl', ['-n', 'vm.swapusage'], 3000) || ''; // "total = 23552.00M  used = 23241.00M  free = 311.00M  (encrypted)"
 const swapMB = (k) => num((swap.match(new RegExp(k + ' = ([\\d.]+)M')) || [])[1]) * 1048576;
 const pressure = (await pressureLater) || ''; // last line: "System-wide memory free percentage: 29%"
-data.memory = LINUX ? (() => { // MemAvailable is what Linux can hand out without swapping
+data.memory = WIN ? (() => { // the page file is Windows' swap
+  if (FIXTURE) return null;
+  const f = winPS?.f || [], mb = (k) => f.reduce((t, x) => t + (x[k] || 0), 0) * 1048576;
+  return { total: os.totalmem(), swapTotal: mb('AllocatedBaseSize'), swapUsed: mb('CurrentUsage'), freePct: Math.round(100 * os.freemem() / os.totalmem()) };
+})() : LINUX ? (() => { // MemAvailable is what Linux can hand out without swapping
   if (FIXTURE) return null;
   const mi = {}; try { for (const m of fs.readFileSync('/proc/meminfo', 'utf8').matchAll(/^(\w+):\s+(\d+)/gm)) mi[m[1]] = +m[2] * 1024; } catch {}
   return mi.MemTotal ? { total: mi.MemTotal, swapTotal: mi.SwapTotal || 0, swapUsed: (mi.SwapTotal || 0) - (mi.SwapFree || 0), freePct: Math.round(100 * (mi.MemAvailable || 0) / mi.MemTotal) } : null;
@@ -469,7 +551,8 @@ data.memory = LINUX ? (() => { // MemAvailable is what Linux can hand out withou
 data.ports = [];
 const seen = new Set();
 const ssOut = LINUX ? run('ss', ['-Htlnp'], 8000) : null; // Linux: ss (iproute2); lsof if ss is missing
-const listens = ssOut != null // [port, pid, name]; ss shows the process only for your own servers
+const listens = WIN ? netstat().filter((c) => c[0] === 'LISTENING').map(([, local, , pid]) => [local.split(':').pop(), pid, (byPid.get(+pid)?.[6] || '?').split(/[ /]/).filter(Boolean).pop()])
+  : ssOut != null // [port, pid, name]; ss shows the process only for your own servers
   ? ssOut.split('\n').map((l) => { const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/); return [(c[3] || '').split(':').pop(), u ? u[2] : '0', u ? u[1] : '?']; })
   : (run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], 8000) || '').split('\n').slice(1).map((line) => { const p = line.split(/\s+/); return [(p[8] || '').split(':').pop(), p[1], p[0]]; });
 for (const [port, pid, pname] of listens) {
@@ -674,8 +757,8 @@ data.ai = ai;
 mark('projects');
 // ---------- Projects: node_modules, .venv, vitest cache ----------
 const found = (await projectFind) || '';
-const dirs = found.split('\n').filter(Boolean).filter((d) => !d.startsWith(here))
-  .filter((d) => !d.endsWith('/target') || exists(path.join(path.dirname(d), 'Cargo.toml'))) // only Rust build folders are called target/ safely
+const dirs = found.split('\n').filter(Boolean).filter((d) => !here || !d.startsWith(here))
+  .filter((d) => path.basename(d) !== 'target' || exists(path.join(path.dirname(d), 'Cargo.toml'))) // only Rust build folders are called target/ safely
   .slice(0, 150);
 const vit = dirs.filter((d) => d.endsWith('node_modules')).flatMap((d) => [path.join(d, '.vite/vitest'), path.join(d, '.vitest')]).filter(exists);
 const ds = await sizesCached([...dirs, ...vit]);
@@ -749,9 +832,9 @@ const gitFiles = ((await gitFind) || '').split('\n').filter(Boolean).slice(0, 80
 const wts = [];
 for (const g of gitFiles) {
   const gitdir = (readText(g, 2000).match(/^gitdir:\s*(.+)$/m) || [])[1]?.trim();
-  if (!gitdir || !gitdir.includes('/.git/worktrees/')) continue; // submodules use a .git file too
-  const abs = path.resolve(path.dirname(g), gitdir); // git may write it relative to the worktree
-  wts.push({ wt: path.dirname(g), main: abs.slice(0, abs.indexOf('/.git/worktrees/')) });
+  if (!gitdir || !gitdir.includes('/.git/worktrees/')) continue; // submodules use a .git file too (git writes / even on Windows)
+  const abs = path.resolve(path.dirname(g), gitdir).replace(/\\/g, '/'); // git may write it relative to the worktree
+  wts.push({ wt: path.dirname(g), main: path.normalize(abs.slice(0, abs.indexOf('/.git/worktrees/'))) });
 }
 const wz = await sizesCached(wts.map((w) => w.wt));
 for (const { wt, main } of wts) {
@@ -842,8 +925,9 @@ if (!FIXTURE && LINUX) {
 
 mark('disk');
 // ---------- Disk ----------
-const df = (run('df', ['-k', H]) || '').split('\n')[1]?.split(/\s+/);
-data.disk = df ? { total: +df[1] * 1024, used: +df[2] * 1024, free: +df[3] * 1024 } : null;
+const df = WIN ? null : (run('df', ['-k', H]) || '').split('\n')[1]?.split(/\s+/);
+data.disk = WIN ? (() => { try { const f = fs.statfsSync(H); return { total: f.blocks * f.bsize, used: (f.blocks - f.bfree) * f.bsize, free: f.bavail * f.bsize }; } catch { return null; } })()
+  : df ? { total: +df[1] * 1024, used: +df[2] * 1024, free: +df[3] * 1024 } : null;
 
 saveSizeCache();
 mark('output');

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs && node test/detect.mjs && node test/cli.mjs",
+    "test": "node test.mjs && node test/detect.mjs && node test/windows.mjs && node test/cli.mjs",
     "app": "PATH=\"$HOME/.cargo/bin:$PATH\" APPLE_SIGNING_IDENTITY=\"$(security find-certificate -c 'Sweepy Dev' >/dev/null 2>&1 && echo 'Sweepy Dev' || echo -)\" tauri build",
     "build:cli": "node build-cli.mjs"
   },

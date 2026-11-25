@@ -36,8 +36,12 @@ const KINDS: &[&str] = &["delete", "trash", "prune", "kill", "tool", "startup", 
 /// The only programs a Tool action may start.
 const TOOLS: &[&str] = &["npm", "npx", "pnpm", "bun", "yarn", "pip", "uv", "conda", "brew", "xcrun", "docker", "ollama", "claude", "codex", "osascript", "colima", "git", "go", "mysql"];
 /// Folders directly in the home folder that are never deleted whole.
-const KEEP: &[&str] = &["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Applications", "Developer", "Videos", "Templates", "snap", ".ssh", ".gnupg", ".config", ".local"];
+const KEEP: &[&str] = &["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Applications", "Developer", "Videos", "Templates", "snap", "AppData", ".ssh", ".gnupg", ".config", ".local"];
 const LINUX: bool = cfg!(target_os = "linux");
+const WINDOWS: bool = cfg!(windows);
+/// Windows startup items live in your Run key or Startup folder; Sweepy turns one off with Task Manager's own switch.
+const WIN_RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const WIN_APPROVED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
 
 /// Every action the scan offered, wherever it sits in the scan JSON.
 pub fn offered(scan: &Value) -> Vec<Action> {
@@ -133,7 +137,20 @@ fn prune(dir: &Path, cutoff: std::time::SystemTime) -> Result<usize, String> {
 }
 
 fn which(bin: &str, path_env: &str) -> Option<PathBuf> {
-    path_env.split(':').map(|d| Path::new(d).join(bin)).find(|p| p.is_file())
+    // Windows: PATH is split by ';' and programs end in .exe or .cmd (npm's shims)
+    let (sep, exts): (char, &[&str]) = if WINDOWS { (';', &[".exe", ".cmd", ".bat"]) } else { (':', &[""]) };
+    path_env.split(sep).flat_map(|d| exts.iter().map(move |e| Path::new(d).join(format!("{bin}{e}")))).find(|p| p.is_file())
+}
+
+/// A process's start time, written the way the scan wrote it (Unix: `ps -o lstart`, Windows: ISO text from CIM).
+fn started_at(pid: u32) -> String {
+    let out = if WINDOWS {
+        let q = format!("$p = Get-CimInstance Win32_Process -Filter 'ProcessId={pid}'; if ($p -and $p.CreationDate) {{ $p.CreationDate.ToString('o') }}");
+        exec(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &q]))
+    } else {
+        exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C"))
+    };
+    out.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn exec(c: &mut Command) -> Result<String, String> {
@@ -166,11 +183,10 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
         }
         Action::Kill { pid, started } => {
             // the scan may be hours old: make sure this PID is still the same process (same start time)
-            let now = exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap_or_default();
-            if started.trim().is_empty() || now.split_whitespace().collect::<Vec<_>>().join(" ") != started.trim() {
+            if started.trim().is_empty() || started_at(*pid) != started.trim() {
                 return Err("That process has changed or ended since the scan. Rescan first.".into());
             }
-            exec(Command::new("/bin/kill").arg(pid.to_string()))
+            if WINDOWS { exec(Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"])) } else { exec(Command::new("/bin/kill").arg(pid.to_string())) }
         }
         Action::Tool { bin, args, cwd } => {
             if !TOOLS.contains(&bin.as_str()) {
@@ -183,6 +199,20 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 c.current_dir(under_home(d, home)?);
             }
             exec(&mut c)
+        }
+        Action::Startup { path } if WINDOWS => {
+            // your Run key (HKCU\...\Run\<name>) or a shortcut in your Startup folder: flip Task Manager's Disable switch (undoable there)
+            let startup_folder = home.join(r"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup");
+            let (list, name) = match path.strip_prefix(&format!("{WIN_RUN}\\")) {
+                Some(name) => ("Run", name.to_string()),
+                None => {
+                    let p = deletable(path, home)?;
+                    if p.parent() != Some(startup_folder.as_path()) { return Err(format!("Not one of your startup items: {path}")) }
+                    ("StartupFolder", p.file_name().and_then(|n| n.to_str()).ok_or("No file name")?.to_string())
+                }
+            };
+            if name.is_empty() || name.contains(['\\', '/', '"']) { return Err(format!("Not one of your startup items: {path}")) }
+            exec(Command::new("reg").args(["add", &format!("{WIN_APPROVED}\\{list}"), "/v", &name, "/t", "REG_BINARY", "/d", "030000000000000000000000", "/f"]))
         }
         Action::Startup { path } => {
             let p = deletable(path, home)?;
@@ -212,7 +242,10 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
         }
         Action::Reveal { path } => {
             let p = under_home(path, home)?;
-            if LINUX { exec(Command::new("/usr/bin/xdg-open").arg(p.parent().unwrap_or(home))) } else { exec(Command::new("/usr/bin/open").arg("-R").arg(p)) }
+            if WINDOWS {
+                // explorer exits with 1 even when it worked
+                Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| String::new()).map_err(|e| e.to_string())
+            } else if LINUX { exec(Command::new("/usr/bin/xdg-open").arg(p.parent().unwrap_or(home))) } else { exec(Command::new("/usr/bin/open").arg("-R").arg(p)) }
         }
         Action::Admin { .. } => run_admin(std::slice::from_ref(a), home).remove(0),
     }
@@ -297,6 +330,10 @@ pub fn run_admin(jobs: &[Action], home: &Path) -> Vec<Result<String, String>> {
         return out;
     }
     let script = admin_script(&good.iter().map(|(_, l)| l.clone()).collect::<Vec<_>>());
+    if WINDOWS { // the scan offers no system jobs on Windows yet
+        for (k, _) in &good { out[*k] = Err("System clean-ups aren't available on Windows yet.".into()); }
+        return out;
+    }
     if LINUX {
         // the desktop's own password window (polkit); in a terminal pkexec asks there. 126 = dismissed, 127 = not allowed
         match Command::new("/usr/bin/pkexec").args(["/bin/sh", "-c", &script]).output() {

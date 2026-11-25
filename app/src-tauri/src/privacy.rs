@@ -18,12 +18,18 @@ const FILES: &[&str] = &[
     ".config/Cursor/User/settings.json",
     ".config/Windsurf/User/settings.json",
     ".config/nextjs-nodejs/config.json",
+    // Windows: AppData
+    "AppData/Roaming/Code/User/settings.json",
+    "AppData/Roaming/Cursor/User/settings.json",
+    "AppData/Roaming/Windsurf/User/settings.json",
+    "AppData/Roaming/nextjs-nodejs/Config/config.json",
 ];
 
 /// Change switch `id` (found in the scan's privacy.settings) to sharing on (`share`) or off. Keeps `<file>.bak`.
 pub fn set(scan: &Value, id: &str, share: bool, home: &Path) -> Result<(), String> {
     let sw = scan["privacy"]["settings"].as_array().and_then(|a| a.iter().find(|x| x["id"] == id)).ok_or("That switch isn't in the last scan. Rescan first.")?;
-    let rel = sw["file"].as_str().and_then(|f| f.strip_prefix("~/")).ok_or("This switch has no settings file")?;
+    let file = sw["file"].as_str().map(|f| f.replace('\\', "/")); // Windows scans write ~\AppData\...
+    let rel = file.as_deref().and_then(|f| f.strip_prefix("~/")).ok_or("This switch has no settings file")?;
     if !FILES.contains(&rel) {
         return Err(format!("Sweepy doesn't change ~/{rel}"));
     }

@@ -1,12 +1,16 @@
 // Load the newest scan saved by "Rescan"; on first launch (or after an update that changes the scan), scan this Mac first.
 // A separate file, not inline, so the app's CSP can stay `script-src 'self'`.
 // The Linux app runs this same page: Mac words become Linux ones as text is shown (app.js uses osWords too)
-const BOOT_LINUX = !!window.__TAURI__ && /Linux/.test(navigator.userAgent);
-if (BOOT_LINUX) document.documentElement.classList.add('linux');
-window.osWords = (s) => !BOOT_LINUX || typeof s !== 'string' ? s : s
+// The Windows app runs it too: there the words become Windows ones (Recycle Bin, File Explorer, Credential Manager)
+const BOOT_WIN = !!window.__TAURI__ && /Windows/.test(navigator.userAgent);
+const BOOT_LINUX = !!window.__TAURI__ && !BOOT_WIN && /Linux/.test(navigator.userAgent);
+if (BOOT_LINUX || BOOT_WIN) document.documentElement.classList.add('linux', ...(BOOT_WIN ? ['windows'] : [])); // .linux: own title bar, no Full Disk Access
+window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s : s
   .replace(/macOS’s own window/g, 'your system’s password prompt').replace(/Mac password/g, 'password').replace(/Sweepy Mac app/g, 'Sweepy app')
-  .replace(/Mac [Jj]unk/g, (m) => (m[4] === 'J' ? 'System Junk' : 'System junk')).replace(/\b(this|your|the|This|Your|The) Mac\b/g, '$1 computer')
-  .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, 'Files').replace(/Keychain/g, 'keyring').replace(/macOS/g, 'Linux').replace(/\bMac\b/g, 'Linux');
+  .replace(/Mac [Jj]unk/g, (m) => (m[4] === 'J' ? 'System Junk' : 'System junk')).replace(/\b(this|your|the|This|Your|The) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 computer')
+  .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, BOOT_WIN ? 'File Explorer' : 'Files').replace(/Keychain/g, BOOT_WIN ? 'Credential Manager' : 'keyring')
+  .replace(/\bthe Trash\b/g, BOOT_WIN ? 'the Recycle Bin' : 'the Trash').replace(/\bTrash\b/g, BOOT_WIN ? 'Recycle Bin' : 'Trash')
+  .replace(/macOS/g, BOOT_WIN ? 'Windows' : 'Linux').replace(/\bMac\b/g, BOOT_WIN ? 'PC' : 'Linux');
 (async () => {
   const t = window.__TAURI__;
   if (!t) { document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in ../sweepy-website.'; return; }
@@ -26,7 +30,7 @@ window.osWords = (s) => !BOOT_LINUX || typeof s !== 'string' ? s : s
       o.classList.add('welcome');
       const w = document.getElementById('fs-welcome'); w.hidden = false;
       w.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
-      document.getElementById('fs-fda').hidden = BOOT_LINUX; // Full Disk Access is a Mac thing
+      document.getElementById('fs-fda').hidden = BOOT_LINUX || BOOT_WIN; // Full Disk Access is a Mac thing
       document.getElementById('fs-fda').addEventListener('click', () => t.core.invoke('open_full_disk_access').catch(() => {}));
     } else { o.querySelector('h2').textContent = tr('Scanning your Mac…'); }
     o.hidden = false;

@@ -49,7 +49,7 @@ async fn rescan(app: tauri::AppHandle) -> Result<(), String> {
 /// The scanner + CLI, compiled into one program that ships next to the app (Sweepy.app/Contents/MacOS, /usr/bin on Linux; no Node.js needed).
 fn sweepy_cli() -> Result<std::path::PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let cli = exe.with_file_name("sweepy-cli");
+    let cli = exe.with_file_name(format!("sweepy-cli{}", std::env::consts::EXE_SUFFIX));
     if cli.exists() { Ok(cli) } else { Err("sweepy-cli is missing from the app. Reinstall Sweepy.".into()) }
 }
 
@@ -69,8 +69,24 @@ async fn agent_add(tool: String) -> Result<(), String> {
         "codex" => "codex mcp remove sweepy >/dev/null 2>&1; codex mcp add sweepy -- \"$0\" mcp",
         _ => return Err("Unknown app".into()),
     };
-    let res = Command::new(shell()).args(["-lc", script, &cli]).output().map_err(|e| e.to_string())?;
+    let res = if cfg!(windows) { // no login shell to go through: run the tool directly
+        let bin = if tool == "claude" { "claude" } else { "codex" };
+        let exe = which_tool(bin).ok_or(format!("{bin} isn't installed"))?;
+        let _ = Command::new(&exe).args(if tool == "claude" { vec!["mcp", "remove", "--scope", "user", "sweepy"] } else { vec!["mcp", "remove", "sweepy"] }).output();
+        Command::new(&exe).args(if tool == "claude" { vec!["mcp", "add", "--scope", "user", "sweepy", "--", &cli, "mcp"] } else { vec!["mcp", "add", "sweepy", "--", &cli, "mcp"] }).output()
+    } else { Command::new(shell()).args(["-lc", script, &cli]).output() };
+    let res = res.map_err(|e| e.to_string())?;
     if res.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&res.stderr).trim().to_string()) }
+}
+
+/// Your home folder: $HOME, or %USERPROFILE% on Windows.
+fn home_dir() -> String {
+    std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default()
+}
+
+/// Windows: claude/codex as installed (claude.exe, or npm's claude.cmd shim), found on PATH.
+fn which_tool(bin: &str) -> Option<std::path::PathBuf> {
+    std::env::var("PATH").ok()?.split(';').flat_map(|d| [".exe", ".cmd"].map(|e| std::path::Path::new(d).join(format!("{bin}{e}")))).find(|p| p.is_file())
 }
 
 /// The person's login shell: zsh on a Mac, whatever $SHELL says on Linux (often bash).
@@ -81,6 +97,10 @@ fn shell() -> String {
 
 /// Where the app keeps its scan (Tauri's app data folder), for the Terminal modes that run without a window.
 fn app_scan_path(home: &str) -> String {
+    if cfg!(windows) {
+        let roaming = std::env::var("APPDATA").unwrap_or_else(|_| format!("{home}\\AppData\\Roaming"));
+        return format!("{roaming}\\sh.sweepy.app\\scan.json");
+    }
     if cfg!(target_os = "linux") {
         let data = std::env::var("XDG_DATA_HOME").ok().filter(|d| d.starts_with('/')).unwrap_or_else(|| format!("{home}/.local/share"));
         format!("{data}/sh.sweepy.app/scan.json")
@@ -93,6 +113,7 @@ fn app_scan_path(home: &str) -> String {
 fn login_path() -> &'static str {
     static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     P.get_or_init(|| {
+        if cfg!(windows) { return std::env::var("PATH").unwrap_or_default() } // Windows apps already get the full PATH
         Command::new(shell()).args(["-lc", "printf %s \"$PATH\""]).output().ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|p| !p.is_empty())
             .unwrap_or_else(|| "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into())
@@ -110,7 +131,7 @@ async fn run_actions(app: tauri::AppHandle, actions: Vec<Action>) -> Vec<Ran> {
 /// The one place cleaning happens, for the app and for `sweepy clean` in Terminal:
 /// only actions the given scan offered, system jobs batched into one password prompt.
 fn run_batch(scan: &serde_json::Value, actions: Vec<Action>) -> Vec<Ran> {
-    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let home = std::path::PathBuf::from(home_dir());
     let offered = actions::offered(scan);
     let allowed = |a: &Action| matches!(a, Action::Reveal { .. }) || offered.contains(a);
     // all system jobs in this batch share one password prompt
@@ -142,14 +163,20 @@ fn run_batch(scan: &serde_json::Value, actions: Vec<Action>) -> Vec<Ran> {
 /// Read-only: the add-on being checked is untrusted text and may try to make the agent run things.
 #[tauri::command]
 async fn ai_review(tool: String, dir: Option<String>, prompt: String) -> Result<String, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     let dir = dir.map(|d| d.replacen('~', &home, 1)).unwrap_or_else(|| home.clone());
     let script = match tool.as_str() {
         "claude" => "cd \"$1\" 2>/dev/null; claude -p \"$0\" --permission-mode plan --disallowedTools Bash,Edit,Write,NotebookEdit,WebFetch",
         "codex" => "cd \"$1\" 2>/dev/null; codex exec --skip-git-repo-check --sandbox read-only \"$0\"",
         _ => return Err("Unknown AI tool".into()),
     };
-    let out = Command::new(shell()).args(["-lc", script, &prompt, &dir]).output().map_err(|e| e.to_string())?;
+    let out = if cfg!(windows) {
+        let bin = if tool == "claude" { "claude" } else { "codex" };
+        let exe = which_tool(bin).ok_or(format!("{bin} isn't installed"))?;
+        let args: Vec<&str> = if tool == "claude" { vec!["-p", &prompt, "--permission-mode", "plan", "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch"] } else { vec!["exec", "--skip-git-repo-check", "--sandbox", "read-only", &prompt] };
+        Command::new(exe).args(args).current_dir(&dir).output()
+    } else { Command::new(shell()).args(["-lc", script, &prompt, &dir]).output() };
+    let out = out.map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -161,8 +188,8 @@ async fn ai_review(tool: String, dir: Option<String>, prompt: String) -> Result<
 /// Writing is for Markdown only (SKILL.md, agents, commands) and never through a link.
 /// Settings files are changed only by `set_privacy_switch`, one known key at a time.
 fn ai_file(path: &str, write: bool) -> Result<std::path::PathBuf, String> {
-    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
-    let p = match path.strip_prefix("~/") { Some(rest) => home.join(rest), None => std::path::PathBuf::from(path) };
+    let home = std::path::PathBuf::from(home_dir());
+    let p = match path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) { Some(rest) => home.join(rest), None => std::path::PathBuf::from(path) };
     let roots = [".claude", ".codex", ".gemini", ".cursor", ".kimi", ".agents", ".config/opencode", ".continue"];
     let inside = roots.iter().any(|r| p.starts_with(home.join(r)) && p != home.join(r));
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -193,7 +220,7 @@ fn write_text(path: String, content: String) -> Result<(), String> {
 /// Privacy page switch: sharing on or off for one tool. Which file and key come from the last scan.
 #[tauri::command]
 fn set_privacy_switch(app: tauri::AppHandle, id: String, share: bool) -> Result<(), String> {
-    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let home = std::path::PathBuf::from(home_dir());
     let scan = load_scan(app).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
     privacy::set(&scan, &id, share, &home)
 }
@@ -248,7 +275,7 @@ fn run_actions_headless() -> ! {
         Ok(a) => a,
         Err(e) => { eprintln!("Bad actions: {e}"); std::process::exit(2) }
     };
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     let scan = std::fs::read_to_string(app_scan_path(&home))
         .ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
     println!("{}", serde_json::to_string(&run_batch(&scan, actions)).unwrap_or_else(|_| "[]".into()));
@@ -258,7 +285,7 @@ fn run_actions_headless() -> ! {
 /// `sweepy privacy off <id>` in Terminal: the same typed switch the Privacy page uses (one known key in one known file,
 /// a .bak kept), checked against the app's saved scan.
 fn set_privacy_headless(id: &str, share: &str) -> ! {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     let scan = std::fs::read_to_string(app_scan_path(&home))
         .ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
     match privacy::set(&scan, id, share == "on", std::path::Path::new(&home)) {
