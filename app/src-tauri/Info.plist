@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into Sweepy's Info.plist by Tauri. These sentences appear in the macOS permission prompts. -->
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Sweepy measures project folders on your Desktop (node_modules, .venv, build output) so you can see what takes space. Nothing is deleted without your OK.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Sweepy measures project folders and large files in Documents so you can see what takes space. Nothing is deleted without your OK.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Sweepy looks for large and year-old downloads so you can review them. Nothing is deleted without your OK.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Sweepy asks Finder to empty the Trash, only when you choose to.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Sweepy only measures folders in your home folder; it reads other disks only if a project lives there.</string>
+</dict>
+</plist>

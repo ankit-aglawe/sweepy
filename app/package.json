@@ -1,0 +1,20 @@
+{
+  "name": "sweepy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs && node test/detect.mjs && node test/cli.mjs",
+    "app": "PATH=\"$HOME/.cargo/bin:$PATH\" APPLE_SIGNING_IDENTITY=\"$(security find-certificate -c 'Sweepy Dev' >/dev/null 2>&1 && echo 'Sweepy Dev' || echo -)\" tauri build",
+    "build:cli": "node build-cli.mjs"
+  },
+  "dependencies": {
+    "@lobehub/icons-static-svg": "^1.106.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6"
+  },
+  "bin": {
+    "sweepy": "./sweepy.mjs"
+  }
+}

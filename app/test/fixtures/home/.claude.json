@@ -1,0 +1,1 @@
+{"oauthAccount":{"emailAddress":"test@example.com"},"mcpServers":{"github":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"],"env":{"GITHUB_TOKEN":"ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},"remote-docs":{"type":"http","url":"https://docs.example.com/mcp"}},"projects":{"/tmp/proj-a":{"mcpServers":{"plain-http":{"url":"http://insecure.example.com/mcp"}}}}}

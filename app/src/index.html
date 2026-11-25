@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" class="in-app">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweepy — AI dev cleanup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='10 24 180 162'%3E%3Cpath d='M100 34C152 34 182 72 183 120C184 162 150 180 100 180C50 180 16 162 17 120C18 72 48 34 100 34Z' fill='#B7A3FF'/%3E%3Cpath d='M71 109q10-11 20 0M109 109q10-11 20 0M89 127q11 9 22 0' fill='none' stroke='#1C1530' stroke-width='7' stroke-linecap='round'/%3E%3Cellipse cx='58' cy='127' rx='14' ry='8' fill='#FF7A9C'/%3E%3Cellipse cx='142' cy='127' rx='14' ry='8' fill='#FF7A9C'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="first-scan" id="first-scan" hidden><div class="fs-face"><svg viewBox="10 18 180 180" width="96" height="96" aria-hidden="true" style="stroke:none"><path d="M100 34C152 34 182 72 183 120C184 162 150 180 100 180C50 180 16 162 17 120C18 72 48 34 100 34Z" fill="#B7A3FF"/><path d="M71 109q10-11 20 0M109 109q10-11 20 0M89 127q11 9 22 0" fill="none" stroke="#1C1530" stroke-width="7" stroke-linecap="round"/><ellipse cx="58" cy="127" rx="14" ry="8" fill="#FF7A9C"/><ellipse cx="142" cy="127" rx="14" ry="8" fill="#FF7A9C"/></svg></div><h2>Scanning your Mac…</h2><p>Looking for AI caches, Docker, skills, MCP servers and dev junk. This takes about a minute.</p>
+  <div class="fs-welcome" id="fs-welcome" hidden>
+    <section class="fs-hero">
+      <div class="fs-copy">
+        <span class="fs-kicker">Sweepy</span>
+        <h2><span data-t="Your AI coding tools,">Your AI coding tools,</span><em data-t="tidied up.">tidied up.</em></h2>
+        <p data-t="Caches, old chats, forgotten servers and risky add-ons from Claude Code, Codex, Cursor and more. Found in a minute, cleaned only when you say so.">Caches, old chats, forgotten servers and risky add-ons from Claude Code, Codex, Cursor and more. Found in a minute, cleaned only when you say so.</p>
+        <div class="fs-actions">
+          <button class="btn yellow fs-go" id="fs-go" disabled><span class="busy-dot"></span><span data-t="Scanning your Mac…">Scanning your Mac…</span></button>
+          <button class="btn glass" id="fs-fda" data-t="Allow Full Disk Access (optional)">Allow Full Disk Access (optional)</button>
+        </div>
+      </div>
+      <div class="fs-art" aria-hidden="true">
+        <i class="fl" style="--x:6%;--y:10%;--r:-8deg"><img src="/icons/claudecode-color.svg" alt=""></i>
+        <i class="fl" style="--x:72%;--y:4%;--r:7deg"><img src="/icons/codex-color.svg" alt=""></i>
+        <i class="fl" style="--x:86%;--y:46%;--r:-6deg"><img src="/icons/cursor.svg" alt=""></i>
+        <i class="fl" style="--x:84%;--y:78%;--r:9deg"><img src="/icons/geminicli-color.svg" alt=""></i>
+        <i class="fl" style="--x:2%;--y:66%;--r:6deg"><img src="/icons/githubcopilot.svg" alt=""></i>
+        <i class="fl sm" style="--x:30%;--y:88%;--r:-10deg"><img src="/icons/ollama.svg" alt=""></i>
+        <i class="fl sm" style="--x:40%;--y:-2%;--r:4deg"><img src="/icons/huggingface-color.svg" alt=""></i>
+        <svg class="fs-sparks" viewBox="0 0 300 260"><g fill="#FBD34D"><path transform="translate(236 70) scale(1.1)" d="M0-10C1-3 3-1 10 0C3 1 1 3 0 10C-1 3-3 1-10 0C-3-1-1-3 0-10Z"/><path transform="translate(52 120) scale(.7)" d="M0-10C1-3 3-1 10 0C3 1 1 3 0 10C-1 3-3 1-10 0C-3-1-1-3 0-10Z"/><path transform="translate(220 200) scale(.55)" d="M0-10C1-3 3-1 10 0C3 1 1 3 0 10C-1 3-3 1-10 0C-3-1-1-3 0-10Z"/></g></svg>
+        <svg class="fs-mochi" viewBox="10 18 180 180"><path d="M100 34C152 34 182 72 183 120C184 162 150 180 100 180C50 180 16 162 17 120C18 72 48 34 100 34Z" fill="#B7A3FF"/><path d="M71 109q10-11 20 0M109 109q10-11 20 0M89 127q11 9 22 0" fill="none" stroke="#1C1530" stroke-width="7" stroke-linecap="round"/><ellipse cx="58" cy="127" rx="14" ry="8" fill="#FF7A9C"/><ellipse cx="142" cy="127" rx="14" ry="8" fill="#FF7A9C"/></svg>
+      </div>
+    </section>
+    <div class="fs-grid">
+      <div class="t-cream"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M22 12H2M6 16h.01M10 16h.01"/></svg></span><b data-t="AI and dev caches">AI and dev caches</b><small data-t="Claude, Codex, npm, Docker, Xcode and more">Claude, Codex, npm, Docker, Xcode and more</small></div>
+      <div class="t-green"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/><path d="M10 10.5 8 13l2 2.5M14 10.5l2 2.5-2 2.5"/></svg></span><b data-t="Old project folders">Old project folders</b><small data-t="node_modules, .venv and build folders you forgot">node_modules, .venv and build folders you forgot</small></div>
+      <div class="t-pink"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span><b data-t="Forgotten processes">Forgotten processes</b><small data-t="Dev servers, MCP servers and open ports still running">Dev servers, MCP servers and open ports still running</small></div>
+      <div class="t-blue"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><b data-t="Add-on safety">Add-on safety</b><small data-t="Skills, MCP servers and plugins checked for risks">Skills, MCP servers and plugins checked for risks</small></div>
+      <div class="t-lav"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg></span><b data-t="Privacy">Privacy</b><small data-t="Who your AI apps talk to, and what they share">Who your AI apps talk to, and what they share</small></div>
+      <div class="t-mint"><span class="fs-ic"><svg viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg></span><b data-t="Terminal and agents">Terminal and agents</b><small data-t="The sweepy command, and an MCP server for Claude Code">The sweepy command, and an MCP server for Claude Code</small></div>
+    </div>
+    <ul class="fs-promise"><li data-t="Nothing is removed until you say so">Nothing is removed until you say so</li><li data-t="Careful things go to the Trash">Careful things go to the Trash</li><li data-t="Your scan stays on this Mac">Your scan stays on this Mac</li></ul>
+  </div></div>
+<div class="pg-card" id="progress" role="status" aria-live="polite" hidden><div class="pg-face"></div><div class="pg-body"><b id="pg-title">Cleaning…</b><span id="pg-text"></span><div class="pg-bar"><i id="pg-fill"></i></div></div><button class="link-btn" id="pg-stop" hidden>Stop</button></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="drag-bar" data-tauri-drag-region></div>
+<div class="frame">
+  <main class="window" id="window">
+    <aside class="sidebar" aria-label="Sections">
+      <div class="sb-head"><a class="logo" href="#home" aria-label="Sweepy home"></a><span class="sb-name sb-label">Sweepy</span></div>
+      <button class="sb-toggle" id="sb-toggle" aria-label="Collapse sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="m15 6-6 6 6 6"/></svg></button>
+      <nav class="side-nav" id="side-nav"></nav>
+      <div class="sb-disk" id="sb-disk"></div>
+    </aside>
+
+    <div class="content">
+      <div class="topbar">
+        <a class="logo mobile-only" href="#home" aria-label="Sweepy home"></a>
+        <div class="hello">
+          <h1>Good <b id="hello-name"></b> 👋</h1>
+        </div>
+        <label class="search" role="search">
+          <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Search caches, containers, skills and more" aria-label="Search">
+          <button type="button" class="find-btn" id="find" aria-label="What are you looking for?" aria-haspopup="menu" aria-expanded="false" aria-controls="find-menu"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button>
+          <div class="find-menu" id="find-menu" role="menu" aria-label="What are you looking for?" hidden></div>
+        </label>
+        <div class="me">
+          <button class="icon-btn" id="settings" title="Settings (⌘,)" aria-label="Settings"></button>
+          <button class="icon-btn" id="rescan" title="Scan again" aria-label="Scan again"></button>
+          <span class="me-text"><b>This Mac</b><small id="scanned"></small></span>
+        </div>
+      </div>
+      <nav class="tabs mobile-only" id="tabs"></nav>
+      <div id="view"></div>
+    </div>
+  </main>
+</div>
+
+<dialog id="inspect" class="sheet" aria-labelledby="inspect-title">
+  <form method="dialog" class="sheet-close"><button class="icon-btn" aria-label="Close">✕</button></form>
+  <div id="inspect-body"></div>
+</dialog>
+
+
+
+<dialog id="clean">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head">
+      <h2>Cleanup plan <span id="dlg-size" class="dlg-total"></span></h2>
+      <button class="icon-btn" value="close" aria-label="Close">✕</button>
+    </div>
+    <p class="muted" id="dlg-note"></p>
+    <ul id="dlg-list" class="dlg-list"></ul>
+    <details class="cmd-peek"><summary>See exact commands</summary><pre id="dlg-cmd"></pre></details>
+    <div class="dlg-actions">
+      <button class="btn ghost" value="close">Cancel</button>
+      <button class="btn ghost" id="copy" type="button">Copy commands</button>
+      <button class="btn yellow" id="run-now" type="button" hidden>Clean now</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/i18n.js"></script>
+<script src="/boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sweepy",
+  "version": "0.1.0",
+  "identifier": "sh.sweepy.app",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build && npm run build:cli"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sweepy",
+        "width": 1380,
+        "height": 920,
+        "minWidth": 900,
+        "minHeight": 640,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self'",
+        "img-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "frame-src": "'none'",
+        "form-action": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app"
+    ],
+    "category": "DeveloperTool",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "externalBin": [
+      "binaries/sweepy-cli"
+    ],
+    "macOS": {
+      "dmg": {
+        "background": "dmg/background.tiff",
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 204
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 204
+        }
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "fonts-noto-color-emoji"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVDRTcyMjM1NjYzQzFFNUMKUldSY0hqeG1OU0xuWEtiYlZCaVc5N0tmWUVNT0doY3lRZlEwNzVxd0hEcUt1VG1yNUVmTFlBTTYK",
+      "endpoints": [
+        "https://sweepy.sh/updates/latest.json"
+      ]
+    }
+  }
+}

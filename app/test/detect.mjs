@@ -1,0 +1,93 @@
+// Detection test: scans test/fixtures/home (a pretend home laid out like real AI apps) and checks what Sweepy finds.
+// Add a folder there to cover a new app, then add a line below. Run: npm test
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const out = path.join(os.tmpdir(), 'sweepy-detect.json');
+execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out], { env: { ...process.env, SWEEPY_OS: 'darwin', SWEEPY_HOME: path.join(here, 'fixtures/home') }, stdio: 'pipe' });
+const raw = fs.readFileSync(out, 'utf8'), S = JSON.parse(raw), ai = S.ai;
+const by = (list, h) => list.filter((x) => x.harness === h).map((x) => x.name).sort();
+const ok = [];
+const check = (label, fn) => { fn(); ok.push(label); };
+
+check('Claude Code skills', () => assert.deepEqual(by(ai.skills, 'claude-code'), ['danger-zone', 'plugin-skill', 'tidy-notes']));
+check('Codex skills', () => assert.deepEqual(by(ai.skills, 'codex'), ['codex-helper']));
+check('shared .agents skills', () => assert.deepEqual(by(ai.skills, 'agents'), ['shared-skill']));
+check('Claude Code MCP (global + project)', () => assert.deepEqual(by(ai.mcp, 'claude-code'), ['github', 'plain-http', 'remote-docs']));
+check('Codex MCP (config.toml)', () => assert.deepEqual(by(ai.mcp, 'codex'), ['fs']));
+check('Gemini CLI MCP', () => assert.deepEqual(by(ai.mcp, 'gemini'), ['gem-tool']));
+check('Cursor MCP', () => assert.deepEqual(by(ai.mcp, 'cursor'), ['cursor-db']));
+check('Kimi MCP', () => assert.deepEqual(by(ai.mcp, 'kimi'), ['kimi-search']));
+check('OpenCode MCP', () => assert.deepEqual(by(ai.mcp, 'opencode'), ['oc-files']));
+check('plugin with hooks', () => { const p = ai.plugins.find((x) => x.name === 'demo-plugin'); assert.ok(p && p.parts.hooks && p.level === 'review'); });
+check('agents and commands', () => { assert.deepEqual(ai.agents.map((a) => a.name), ['reviewer']); assert.deepEqual(ai.commands.map((c) => c.name), ['ship']); });
+check('risky script flagged', () => assert.equal(ai.skills.find((x) => x.name === 'danger-zone').level, 'risky'));
+check('safe skill not flagged', () => assert.equal(ai.skills.find((x) => x.name === 'tidy-notes').level, 'ok'));
+check('plain-text API key flagged', () => assert.ok(ai.mcp.find((m) => m.name === 'github').flags.some((f) => /API key/.test(f.text))));
+check('unencrypted http flagged risky', () => assert.equal(ai.mcp.find((m) => m.name === 'plain-http').level, 'risky'));
+check('unpinned npx flagged', () => assert.ok(ai.mcp.find((m) => m.name === 'github').flags.some((f) => /not pinned/.test(f.text))));
+check('secret value never stored', () => assert.ok(!/ghp_x{20}/.test(raw)));
+check('installed AI tools are listed, with how each is billed', () => {
+  assert.deepEqual(ai.harnesses.map((h) => h.id).sort(), ['agents', 'claude-code', 'claude-desktop', 'codex', 'cursor', 'gemini', 'kimi', 'opencode']);
+  assert.equal(ai.harnesses.find((h) => h.id === 'claude-code').auth.kind, 'subscription'); // fixture .claude.json has an oauthAccount, no API key
+});
+check('privacy: sharing switches and OpenTelemetry state found', () => { const ids = S.privacy.settings.map((x) => x.id); for (const id of ['cc-stats', 'cc-errors', 'cc-bug', 'cc-otel', 'cx-otel', 'gm-stats', 'gm-otel', 'dnt']) assert.ok(ids.includes(id), id); });
+check('caches found (Gemini, Kimi, Playwright, npm); chat folders never offered whole', () => {
+  const ids = S.caches.map((c) => c.id);
+  for (const id of ['cache-gemini-tmp', 'cache-kimi', 'cache-playwright', 'cache-npm']) assert.ok(ids.includes(id), id);
+  // chat history: only old chats, always keeping memory/ (the whole folder also holds Claude's memory and live chats)
+  for (const c of S.caches.filter((c) => /claude-projects|codex-sessions/.test(c.id))) assert.ok(c.action.kind === 'prune' && c.action.days === 7, c.id + ' prunes old chats only');
+  assert.ok(!S.caches.some((c) => ['delete', 'trash'].includes(c.action?.kind) && c.action.paths.some((p) => /\.claude\/projects$|\.codex\/sessions$/.test(p))), 'no item deletes or trashes a whole chat folder');
+});
+console.log(`ok: detection (${ok.length} checks: ${ok.join(', ')})`);
+
+// ---------- new checks: hidden space, old logs (sizes floors are 1 byte in fixture mode) ----------
+// git can't store paths named .git, so the worktree fixture (main repo + linked worktree) is made here
+const fx = path.join(here, 'fixtures/home/Desktop');
+fs.mkdirSync(path.join(fx, 'shop/.git/worktrees/feature-x'), { recursive: true });
+fs.writeFileSync(path.join(fx, 'shop/.git/worktrees/feature-x/HEAD'), 'ref: refs/heads/feature-x\n');
+fs.mkdirSync(path.join(fx, 'shop-feature-x'), { recursive: true });
+fs.writeFileSync(path.join(fx, 'shop-feature-x/.git'), 'gitdir: ../shop/.git/worktrees/feature-x\n');
+// git doesn't keep file times, so age the "old" session log here, before scanning again
+const old = Date.now() / 1000 - 40 * 86400;
+fs.utimesSync(path.join(here, 'fixtures/home/.claude/projects/-Users-you-shop/old-session.jsonl'), old, old);
+execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out], { env: { ...process.env, SWEEPY_OS: 'darwin', SWEEPY_HOME: path.join(here, 'fixtures/home') }, stdio: 'pipe' });
+const S2 = JSON.parse(fs.readFileSync(out, 'utf8')), hid = (id) => S2.hidden.find((h) => h.id === id);
+const ok2 = [];
+const check2 = (label, fn) => { fn(); ok2.push(label); };
+check2('MySQL database found, named, dropped through mysql (never its folder)', () => { const d = hid('db-mysql-shop-dev'); assert.ok(d && d.action?.kind === 'tool' && d.action.bin === 'mysql' && d.action.args.at(-1) === 'DROP DATABASE `shop-dev`' && /DROP DATABASE `shop-dev`/.test(d.cmd)); assert.ok(!hid('db-mysql-mysql'), 'system schema skipped'); });
+check2('VM disk found', () => assert.ok(hid('vm-colima')));
+check2('Claude desktop VM goes to the Trash', () => assert.equal(hid('box-claude-vm')?.action.kind, 'trash'));
+check2('unknown ~/.cache folder found', () => assert.equal(hid('xcache-mystery-tool')?.action.kind, 'trash'));
+check2('agent worktree removed with git (relative gitdir)', () => { const w = S2.hidden.find((h) => h.group === 'Agent Worktrees'); assert.deepEqual(w.action.args.slice(-3), ['worktree', 'remove', w.action.args.at(-1)]); assert.ok(w.action.args[1].endsWith('/Desktop/shop')); });
+check2('old Claude chats pruned, memory kept', () => { const c = S2.caches.find((x) => x.id === 'cache-claude-old'); assert.ok(c && c.action.kind === 'prune' && c.action.days === 30 && /-not -path '\*\/memory\/\*'/.test(c.cmd)); });
+console.log(`ok: new checks (${ok2.length}: ${ok2.join(', ')})`);
+
+// ---------- Linux: the same tools in the XDG folders, login apps and systemd services ----------
+const lx = fs.mkdtempSync(path.join(os.tmpdir(), 'sweepy-linux-home-'));
+const put = (f, t = 'x'.repeat(2048)) => { fs.mkdirSync(path.dirname(path.join(lx, f)), { recursive: true }); fs.writeFileSync(path.join(lx, f), t); };
+put('.config/Cursor/Cache/data');
+put('.config/autostart/old-tool.desktop', '[Desktop Entry]\nName=Old Tool\nExec=/nope/old-tool --tray\n');
+put('.config/autostart/off.desktop', '[Desktop Entry]\nName=Off\nExec=/bin/true\nHidden=true\n');
+put('.config/systemd/user/sync.service', '[Unit]\nDescription=Sync\n[Service]\nExecStart=/usr/bin/sync-thing\nRestart=always\n');
+put('.config/systemd/user/idle.service', '[Service]\nExecStart=/bin/true\n');
+fs.mkdirSync(path.join(lx, '.config/systemd/user/default.target.wants'), { recursive: true });
+fs.symlinkSync('../sync.service', path.join(lx, '.config/systemd/user/default.target.wants/sync.service'));
+put('.local/share/Trash/files/old.txt');
+put('.config/Code/User/settings.json', '{"telemetry.telemetryLevel": "all"}');
+const out3 = path.join(os.tmpdir(), 'sweepy-detect-linux.json');
+execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out3], { env: { ...process.env, SWEEPY_OS: 'linux', SWEEPY_HOME: lx }, stdio: 'pipe' });
+const S3 = JSON.parse(fs.readFileSync(out3, 'utf8')), ok3 = [];
+const check3 = (label, fn) => { fn(); ok3.push(label); };
+check3('marked as Linux', () => assert.equal(S3.os, 'linux'));
+check3('Cursor cache in ~/.config', () => assert.equal(S3.caches.find((c) => c.id === 'cache-cursor-cache')?.path, '~/.config/Cursor/Cache'));
+check3('login app found, hidden one skipped', () => { const s = S3.startup.find((x) => x.label === 'old-tool'); assert.ok(s && s.missing && s.action.kind === 'startup' && s.name === 'Old Tool'); assert.ok(!S3.startup.some((x) => x.label === 'off')); });
+check3('enabled systemd service only', () => { assert.ok(S3.startup.find((x) => x.label === 'sync')?.keepAlive); assert.ok(!S3.startup.some((x) => x.label === 'idle')); });
+check3('Trash emptied as files + info', () => assert.deepEqual(S3.mac.find((x) => x.id === 'mac-trash')?.action.paths.map((p) => p.replace(lx, '~')), ['~/.local/share/Trash/files', '~/.local/share/Trash/info']));
+check3('editor sharing switch points at ~/.config', () => assert.equal(S3.privacy.settings.find((x) => x.id === 'ed-code')?.file, '~/.config/Code/User/settings.json'));
+fs.rmSync(lx, { recursive: true, force: true });
+console.log(`ok: Linux (${ok3.length}: ${ok3.join(', ')})`);

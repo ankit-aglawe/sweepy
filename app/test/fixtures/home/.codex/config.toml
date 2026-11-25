@@ -1,0 +1,3 @@
+[mcp_servers.fs]
+command = "npx"
+args = ["-y", "@example/fs-server"]

@@ -1,0 +1,24 @@
+# build output
+node_modules/
+dist/
+target/
+
+# builder tool's workspace (session logs, screenshots, design references): not part of the product
+/agent-session.jsonl
+/build-activity.log
+/craft.json
+/feed.json
+/usage.json
+/inbox/
+/capture/
+/checks/
+/investigation.cany/
+/attachments/
+/reference/
+/_backup/
+
+.DS_Store
+*.bak
+app/test/fixtures/home/Library/Caches/sweepy/
+app/src-tauri/binaries/
+app/release/
