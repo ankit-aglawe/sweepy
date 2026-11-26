@@ -743,8 +743,12 @@ data.projects = dirs.filter((d) => ds[d]).map((d) => ({
 const covered2 = cacheDefs.map((x) => x[3]);
 const mfiles = ((await modelFind) || '').split('\n').filter(Boolean).filter((f) => !covered2.some((c) => f.startsWith(c + '/')) && !f.startsWith(here));
 const mby = new Map(); for (const f of mfiles) { let b = 0; try { b = fs.statSync(f).size; } catch {} if (b) (mby.get(path.dirname(f)) || mby.set(path.dirname(f), []).get(path.dirname(f))).push([f, b]); }
-data.caches.push(...[...mby].map(([d, fs2]) => ({ id: 'model-' + d, name: `${path.basename(d)} · ${fs2.length} model file${fs2.length > 1 ? 's' : ''}`, group: 'Models', path: tilde(d),
-  bytes: fs2.reduce((t, [, b]) => t + b, 0), level: 'caution', note: `Model weights (${fs2.map(([f]) => path.extname(f).slice(1)).filter((v, i, a) => a.indexOf(v) === i).join(', ')}) outside the usual model caches. They go to the Trash; the folder stays.`,
+// one file: name it after the file ("qwen8b-base-Q4_K_M.gguf" → "qwen8b-base model", Q4_K_M in the note); generic names like model.safetensors keep the folder's name
+const QUANT = /[-_.]((?:I?Q\d(?:_[A-Z0-9]+)*)|B?F16|FP16|F32)$/i;
+const modelName = (d, fs2) => { if (fs2.length > 1) return [`${path.basename(d)} · ${fs2.length} model files`, '']; const stem = path.basename(fs2[0][0], path.extname(fs2[0][0])), m = stem.match(QUANT), base = m ? stem.slice(0, m.index) : stem;
+  return /^(model|pytorch_model|diffusion_pytorch_model|ggml-model|weights|consolidated)\b/i.test(base) || !base ? [`${path.basename(d)} · 1 model file`, ''] : [`${base} model`, m ? m[1] + ' ' : '']; };
+data.caches.push(...[...mby].map(([d, fs2]) => ({ id: 'model-' + d, name: modelName(d, fs2)[0], group: 'Models', path: tilde(d),
+  bytes: fs2.reduce((t, [, b]) => t + b, 0), level: 'caution', note: `${modelName(d, fs2)[1]}${fs2.map(([f]) => path.extname(f).slice(1)).filter((v, i, a) => a.indexOf(v) === i).join(', ')} weights in ${tilde(d)}, outside the usual model caches. ${fs2.length > 1 ? 'They go' : 'It goes'} to the Trash; the folder stays.`,
   action: toTrash(...fs2.map(([f]) => f)), cmd: show(toTrash(...fs2.map(([f]) => f))) })));
 data.vitest = vit.map((d) => ({ id: 'vitest-' + d, project: path.basename(path.dirname(path.dirname(d).replace(/\/node_modules$/, ''))) || d, group: 'Testing', level: 'safe', path: d.replace(H, '~'), bytes: ds[d] || 0, action: del(d), cmd: `rm -rf ${q(d)}` }));
 

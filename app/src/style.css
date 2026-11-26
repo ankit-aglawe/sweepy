@@ -693,13 +693,15 @@ a.seg-btn:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 
 /* card Clean/Stop buttons appear once something is ticked (no empty grey pill) */
 .card-clean:disabled{display:none}
-/* biggest-item card: one flat colour per kind of item (Claude orange is the default); the circle pattern stays */
-.hero-img.t-ink{background:#2b2b38!important}
-.hero-img.t-blue{background:#3d8fe8!important}
-.hero-img.t-yellow{background:#f0a92b!important}
-.hero-img.t-teal{background:#22a98f!important}
-.hero-img.t-green{background:#45b356!important}
-.hero-img.t-purple{background:#7b60ed!important}
+/* biggest-item card: each kind of item gets Claude's light-and-glow treatment, built from its own colour (--h); the circle pattern stays */
+.hero-img.t-ink{--h:#2b2b38;--h2:color-mix(in oklab,#2b2b38,#7b60ed 30%)}
+.hero-img.t-blue{--h:#3d8fe8}
+.hero-img.t-yellow{--h:#f0a92b}
+.hero-img.t-teal{--h:#22a98f}
+.hero-img.t-green{--h:#45b356}
+.hero-img.t-purple{--h:#7b60ed}
+.hero-img[class*=" t-"]:not(.t-claude){background:radial-gradient(circle at 85% 15%,color-mix(in oklab,var(--h),#fff 55%) 0,transparent 45%),linear-gradient(135deg,color-mix(in oklab,var(--h),#ffd27a 25%),var(--h) 55%,var(--h2,color-mix(in oklab,var(--h),#e0503c 35%)))!important}
+:root[data-theme=dark] .hero-img[class*=" t-"]:not(.t-claude){background:radial-gradient(circle at 85% 15%,color-mix(in oklab,var(--h),#fff 25%) 0,transparent 45%),linear-gradient(135deg,color-mix(in oklab,var(--h),#000 4%),color-mix(in oklab,var(--h),#000 12%) 55%,color-mix(in oklab,var(--h2,color-mix(in oklab,var(--h),#e0503c 30%)),#000 14%))!important}
 /* view-only Home rows that open their page */
 .go{cursor:pointer;border-radius:12px;transition:background .15s}
 .go:hover,.go:focus-visible{background:var(--soft);outline:none}
