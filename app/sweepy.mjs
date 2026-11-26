@@ -198,6 +198,8 @@ const c = (code) => (t) => (color ? `\x1b[${code}m${t}\x1b[0m` : String(t));
 const bold = c(1), dim = c(2), green = c(32), yellow = c(33), red = c(31), purple = c(35);
 const LV = { safe: green, careful: yellow, caution: yellow, trim: purple, risky: red, review: yellow, fine: green, IT: dim, macOS: dim, system: purple, you: dim };
 const tilde = (t) => String(t || '').split(os.homedir()).join('~');
+// in a command, ~ must stay outside the quotes to expand: '/home/me/x' -> ~/'x'
+const tildeCmd = (t) => String(t || '').split(`'${os.homedir()}/`).join(`~/'`);
 // numbers shown in a list stay valid for `sweepy plan 3` (kept in ~/Library/Caches/sweepy, ~/.cache/sweepy on Linux)
 const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
 const remember = (ids) => { try { fs.mkdirSync(path.dirname(LAST), { recursive: true }); fs.writeFileSync(LAST, JSON.stringify(ids)); } catch {} };
@@ -239,7 +241,7 @@ else if (cmd === 'audit') out(audit(scan()), (l) => { if (!l.length) return gree
 else if (cmd === 'plan') {
   if (!rest.length) fail('Which items? e.g. sweepy plan 1 3, sweepy plan npm, or an id from sweepy list');
   else out(plan(scan(), rest, recall()), (p) => [
-    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(8))} ${tilde(x.name)}\n${' '.repeat(28)}${dim(x.does)}\n${' '.repeat(28)}${dim('$ ' + tilde(x.command))}`),
+    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(8))} ${tilde(x.name)}\n${' '.repeat(28)}${dim(x.does)}\n${' '.repeat(28)}${dim('$ ' + tildeCmd(x.command))}`),
     p.items.length ? `\n  ${bold('Frees')} ${green(p.total)}` : '',
     p.notFound.length ? red(`  Not found: ${p.notFound.join(', ')}`) : '',
     ...(p.ambiguous || []).map((a) => yellow(`  "${a.ref}" matches several: ${a.matches.join(', ')}… use a number or an id`)),
