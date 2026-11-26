@@ -22,6 +22,7 @@ and privacy on/off: those ask you first and act through the Sweepy app's own che
   sweepy privacy [on|off <n>] which servers AI apps talk to, and the sharing switches (turn one on or off)
                               clean, stop, remove and privacy changes need a terminal and the Sweepy app
   sweepy mcp                  run as an MCP server over stdio (for Claude Code, Codex…)
+  sweepy update               is a newer Sweepy out? (also: upgrade). The CLI updates with the app
 
   --json      machine-readable output        --refresh   scan again (10-30 s) instead of reusing a recent scan
   NO_COLOR=1  plain text`;
@@ -30,6 +31,9 @@ const COMPILED = !fs.existsSync(path.join(here, 'scan.mjs'));
 // one version for app, CLI and MCP: baked in by `bun build --define SWEEPY_VERSION` (build:cli), read from tauri.conf.json when run from the project
 const VERSION = typeof SWEEPY_VERSION !== 'undefined' ? SWEEPY_VERSION : (() => { try { return JSON.parse(fs.readFileSync(path.join(here, 'src-tauri/tauri.conf.json'), 'utf8')).version; } catch { return '0.0.0'; } })();
 const scanArgs = (args) => (COMPILED ? ['__scan', ...args] : [path.join(here, 'scan.mjs'), ...args]);
+// in a terminal the scanner draws its own progress line on stderr (SWEEPY_PROGRESS); scripts, --json and MCP stay quiet
+let PROGRESS = false;
+const scanOpts = (o) => (PROGRESS ? { ...o, env: { ...process.env, SWEEPY_PROGRESS: '1' }, stdio: [...(Array.isArray(o.stdio) ? o.stdio.slice(0, 2) : ['ignore', 'ignore']), 'inherit'] } : o);
 if (process.argv[2] === '__scan') { process.argv.splice(2, 1); await import('./scan.mjs'); process.exit(process.exitCode || 0); }
 const LINUX = (process.env.SWEEPY_OS || process.platform) === 'linux';
 // the app's own scan (Tauri's app data folder)
@@ -53,9 +57,9 @@ function getScan(refresh = false) {
     if (S && S.v !== SCAN_V) S = null; // made by an older Sweepy: scan again (keep in step with SCAN_VERSION in scan.mjs)
   }
   if (!S && !process.env.SWEEPY_HOME) { // a fresh scan goes into the app's scan file: one source of truth, the app shows it next launch
-    try { fs.mkdirSync(path.dirname(APP_SCAN), { recursive: true }); execFileSync(process.execPath, scanArgs(['--json', APP_SCAN]), { stdio: 'ignore', maxBuffer: 512e6 }); S = JSON.parse(fs.readFileSync(APP_SCAN, 'utf8')); } catch { S = null; }
+    try { fs.mkdirSync(path.dirname(APP_SCAN), { recursive: true }); execFileSync(process.execPath, scanArgs(['--json', APP_SCAN]), scanOpts({ stdio: 'ignore', maxBuffer: 512e6 })); S = JSON.parse(fs.readFileSync(APP_SCAN, 'utf8')); } catch { S = null; }
   }
-  S ||= JSON.parse(execFileSync(process.execPath, scanArgs([]), { encoding: 'utf8', maxBuffer: 512e6, stdio: ['ignore', 'pipe', 'ignore'] }));
+  S ||= JSON.parse(execFileSync(process.execPath, scanArgs([]), scanOpts({ encoding: 'utf8', maxBuffer: 512e6, stdio: ['ignore', 'pipe', 'ignore'] })));
   cache = { S, at: Date.now() };
   return S;
 }
@@ -224,7 +228,8 @@ const rows = (list) => { if (!list.length) return dim('  (nothing)'); remember(l
 const age = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 const fail = (msg) => { console.error(red('✗ ') + msg); process.exitCode = 1; };
 const usage = () => console.log(HELP + `\nAdd to Claude Code:  claude mcp add sweepy -- ${COMPILED ? JSON.stringify(process.execPath) : 'node ' + JSON.stringify(path.join(here, 'sweepy.mjs'))} mcp`);
-const scan = () => { const fresh = refresh || !fs.existsSync(APP_SCAN); if (fresh && process.stderr.isTTY && !JSON_OUT && cmd !== 'mcp') process.stderr.write(dim('Scanning this Mac (10-30 s)…\n')); return getScan(refresh); };
+PROGRESS = process.stderr.isTTY && !JSON_OUT && cmd !== 'mcp';
+const scan = () => getScan(refresh);
 
 if (cmd === 'mcp') mcp();
 else if (flags.has('--version') || flags.has('-v')) console.log('sweepy ' + VERSION);
@@ -264,6 +269,7 @@ else if (cmd === 'plan') {
 }
 else if (cmd === 'clean' || cmd === 'stop' || cmd === 'remove') act(cmd, rest).catch((e) => fail(String(e.message || e)));
 else if (cmd === 'privacy') privacy(rest);
+else if (cmd === 'update' || cmd === 'upgrade') update().catch((e) => fail(String(e.message || e)));
 else { fail(`Unknown command "${cmd}".`); usage(); }
 
 // ---------- sweepy clean: pick, confirm, then clean through the Sweepy app (same checks as its Clean button) ----------
@@ -271,9 +277,8 @@ else { fail(`Unknown command "${cmd}".`); usage(); }
 function appScan() {
   let old = true; try { old = refresh || Date.now() - fs.statSync(APP_SCAN).mtimeMs > 600e3 || JSON.parse(fs.readFileSync(APP_SCAN, 'utf8')).v !== SCAN_V; } catch {}
   if (old) {
-    process.stderr.write(dim('Scanning this Mac (10-30 s)…\n'));
     fs.mkdirSync(path.dirname(APP_SCAN), { recursive: true });
-    execFileSync(process.execPath, scanArgs(['--json', APP_SCAN]), { stdio: 'ignore', maxBuffer: 512e6 });
+    execFileSync(process.execPath, scanArgs(['--json', APP_SCAN]), scanOpts({ stdio: 'ignore', maxBuffer: 512e6 }));
   }
   return JSON.parse(fs.readFileSync(APP_SCAN, 'utf8'));
 }
@@ -378,26 +383,49 @@ function privacy(args) {
     dim('\n  Turn one off: sweepy privacy off <number>   ·   on again: sweepy privacy on <number>')].join('\n'));
 }
 
+// ---------- sweepy update: is a newer Sweepy out? The CLI ships inside the app, so updating the app updates the CLI ----------
+const newerThan = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); return false; };
+async function update() {
+  const url = process.env.SWEEPY_UPDATE_URL || 'https://sweepy.sh/updates/latest.json'; // the same file the app's signed updater reads
+  let j; try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('HTTP ' + r.status); j = await r.json(); }
+  catch { return fail(`Couldn't reach ${new URL(url).host} to check for updates. Are you online?`); }
+  const newer = newerThan(j.version, VERSION);
+  if (JSON_OUT) return out({ current: VERSION, latest: j.version, upToDate: !newer, notes: j.notes || '' }, () => '');
+  if (!newer) return console.log(`${green('✓')} You have the newest Sweepy (${VERSION}).`);
+  console.log(`${bold('Sweepy ' + j.version)} is out ${dim(`(you have ${VERSION})`)}${j.notes ? '\n  ' + dim(String(j.notes).split('\n')[0]) : ''}`);
+  if (LINUX) return console.log(`Get the new package from ${purple('https://sweepy.sh/download.html')} and install it the way you installed this one.`);
+  // the app checks a few seconds after it opens, then installs the signed update from Settings → Updates; the terminal command comes with it
+  // open the app this CLI lives in (Sweepy.app/Contents/MacOS/sweepy-cli), not whichever copy macOS finds first
+  const own = COMPILED && path.resolve(path.dirname(process.execPath), '../..');
+  try { execFileSync('/usr/bin/open', own && own.endsWith('.app') ? [own] : ['-b', 'sh.sweepy.app'], { stdio: 'ignore' }); console.log(`Opening Sweepy: click ${bold('Update and restart')} in Settings → Updates. ${dim('sweepy updates with the app.')}`); }
+  catch { console.log(`Open Sweepy and click ${bold('Update and restart')} in Settings → Updates.`); }
+}
+
 // ---------- `sweepy` on its own: Mochi, a one-line status from the last scan, and what each command is for ----------
 function welcome() {
-  const M = ['........bbbbbb........', '.....bbbbbbbbbbbb.....', '...bbbbbbbbbbbbbbbb...', '..bbbbbbbbbbbbbbbbbb..', '.bbbbbbbbbbbbbbbbbbbb.', '.bbbbbbiibbbbiibbbbbb.',
-    'bbbbbbibbibbibbibbbbbb', 'bbbbbbbbbbbbbbbbbbbbbb', 'bbbccbbbbibbibbbbccbbb', 'bbbccbbbbbiibbbbbccbbb', 'bbbbbbbbbbbbbbbbbbbbbb', 'bbbbbbbbbbbbbbbbbbbbbb',
-    '.bbbbbbbbbbbbbbbbbbbb.', '..bbbbbbbbbbbbbbbbbb..', '....bbbbbbbbbbbbbb....', '.......bbbbbbbb.......'];
-  const C = { b: 183, i: 235, c: 211 }; // 256-colour lavender body, ink face, pink cheeks (works in Terminal.app too)
+  // the logo's Mochi, two pixels per character (▀): body, top-left highlight, soft shade, closed happy eyes and smile, cheeks
+  const M = ['........bbbbbbbb........', '......bbbbbbbbbbbb......', '....bhhhbbbbbbbbbbbb....', '...bhhbbbbbbbbbbbbbbb...', '..bbhbbbbbbbbbbbbbbbbb..',
+    '.bbbbbbbbbbbbbbbbbbbbbb.', '.bbbbbbbbbbbbbbbbbbbbbb.', '.bbbbbbbbbbbbbbbbbbbbbb.', 'bbbbbbbiibbbbbbiibbbbbbb', 'bbbbbbibbibbbbibbibbbbbb',
+    'bbbbbbbbbbbbbbbbbbbbbbbb', 'bbbcccbbbbibbibbbbcccbbb', 'bbbbccbbbbbiibbbbbccbbbb', '.bbbbbbbbbbbbbbbbbbbbbb.', '.bbbbbbbbbbbbbbbbbbbsss.',
+    '..bbbbbbbbbbbbbbbbssss..', '...bbbbbbbbbbbbbsssss...', '.....bbbbbbbbssssss.....'];
+  // brand colours where the terminal shows true colour (iTerm, Ghostty, VS Code…), the nearest 256 colours elsewhere (Terminal.app)
+  const TRUE = /truecolor|24bit/i.test(process.env.COLORTERM || '');
+  const RGB = { b: [183, 163, 255], h: [228, 220, 255], s: [162, 140, 242], i: [28, 21, 48], c: [255, 122, 156] }, X256 = { b: 183, h: 189, s: 141, i: 236, c: 211 };
+  const fg = (k) => (TRUE ? `38;2;${RGB[k].join(';')}` : `38;5;${X256[k]}`), bg = (k) => (TRUE ? `48;2;${RGB[k].join(';')}` : `48;5;${X256[k]}`);
   const logo = [];
   for (let y = 0; y < M.length; y += 2) {
     let l = '';
     for (let x = 0; x < M[y].length; x++) {
-      const t = C[M[y][x]], b = C[M[y + 1]?.[x]];
-      l += t && b ? `\x1b[38;5;${t};48;5;${b}m▀` : t ? `\x1b[49;38;5;${t}m▀` : b ? `\x1b[49;38;5;${b}m▄` : '\x1b[0m ';
+      const t = RGB[M[y][x]] && M[y][x], b = RGB[M[y + 1]?.[x]] && M[y + 1][x];
+      l += t && b ? `\x1b[${fg(t)};${bg(b)}m▀` : t ? `\x1b[49;${fg(t)}m▀` : b ? `\x1b[49;${fg(b)}m▄` : '\x1b[0m ';
     }
     logo.push(l + '\x1b[0m');
   }
   let status = dim('Run sweepy scan to see what is using space.');
   try { const S = JSON.parse(fs.readFileSync(APP_SCAN, 'utf8')); if (S.v !== SCAN_V) throw 0; const s = summary(S);
     status = `${s.disk?.free ?? '?'} free · ${green(s.safeToClean + ' safe to clean')}${s.freezeRisk ? red(' · freeze risk') : ''}${dim(` · scanned ${age(s.scannedAt)}`)}`; } catch {}
-  const side = ['', `${bold('Sweepy')} ${dim(VERSION)}`, 'Clean up after AI coding tools on your Mac.', status];
-  const head = color ? logo.map((l, k) => `  ${l}   ${side[k] || ''}`) : ['', side[1].replace(/\x1b\[[0-9;]*m/g, ''), side[2], side[3].replace(/\x1b\[[0-9;]*m/g, '')];
+  const side = ['', '', `${bold('Sweepy')} ${dim(VERSION)}`, 'Clean up after AI coding tools on your Mac.', status];
+  const head = color ? logo.map((l, k) => `  ${l}   ${side[k] || ''}`) : ['', side[2].replace(/\x1b\[[0-9;]*m/g, ''), side[3], side[4].replace(/\x1b\[[0-9;]*m/g, '')];
   const G = (title, list) => [`  ${bold(title)}`, ...list.map(([c, d]) => `    ${purple(c.padEnd(22))}${d}`)].join('\n');
   console.log([head.join('\n'), '',
     G('See what uses space', [['sweepy scan', 'disk, swap, biggest items, freeze risk'], ['sweepy list <what>', 'caches hidden mac system projects docker startup ports skills mcp…']]),
@@ -406,5 +434,6 @@ function welcome() {
       ['sweepy stop', 'stop processes, servers on ports, things that start with your Mac'], ['sweepy remove', 'remove AI add-ons (skills, MCP servers, plugins)']]),
     G('Privacy', [['sweepy privacy', 'who AI apps talk to, and the sharing switches (turn one off)']]),
     G('For AI agents', [['sweepy mcp', 'read-only MCP server for Claude Code, Codex and others']]),
+    G('Sweepy itself', [['sweepy update', 'check for a newer version (the terminal command updates with the app)']]),
     dim('\n  --json for scripts · --refresh to scan again · sweepy help for details')].join('\n'));
 }

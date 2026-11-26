@@ -9,7 +9,7 @@ window.osWords = (s) => !BOOT_LINUX || typeof s !== 'string' ? s : s
   .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, 'Files').replace(/Keychain/g, 'keyring').replace(/macOS/g, 'Linux').replace(/\bMac\b/g, 'Linux');
 (async () => {
   const t = window.__TAURI__;
-  if (!t) { document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in ../sweepy-website.'; return; }
+  if (!t) { document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in the sweepy-website folder next to this repo.'; return; }
   let j = null;
   try { j = await t.core.invoke('load_scan'); } catch (e) { console.warn(e); }
   try { if (j && JSON.parse(j).v !== 16) j = null; } catch { j = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)

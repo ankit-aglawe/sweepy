@@ -23,7 +23,18 @@ const q = (p) => `'${p.replace(/'/g, `'\\''`)}'`;
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
 // SWEEPY_PROFILE=1 prints how long each section took (stderr), to find what makes scans slow
 const T0 = Date.now(); let TL = T0, TS = 'start';
-const mark = (name) => { if (process.env.SWEEPY_PROFILE) process.stderr.write(`${TS.padEnd(14)} ${String(Date.now() - TL).padStart(6)} ms\n`); TL = Date.now(); TS = name; };
+// SWEEPY_PROGRESS=1 (the CLI sets it in a terminal): one live line on stderr while scanning, so a 20 s scan never looks stuck.
+// The bar moves by each section's usual share of a scan (timed on a real Mac), not by section count.
+const STEPS = { start: [0, 'Starting'], caches: [0, 'Checking AI and dev caches'], privacy: [1, 'Checking who AI apps talk to'], 'mac junk': [19, 'Looking for Mac junk'],
+  startup: [30, 'Reading startup items'], docker: [35, 'Measuring Docker'], processes: [69, 'Listing running processes'], memory: [76, 'Reading memory'], ai: [77, 'Checking AI add-ons'],
+  projects: [84, 'Finding projects'], hidden: [85, 'Looking for hidden space'], system: [97, 'Checking the system'], disk: [98, 'Measuring the disk'], output: [99, 'Saving'] };
+const PROG = !!process.env.SWEEPY_PROGRESS && process.stderr.isTTY;
+const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; let spin = 0;
+const draw = () => { if (!PROG) return; const [pc, label] = STEPS[TS] || [99, TS], n = Math.round(pc / 5), c = (k, t) => (process.env.NO_COLOR ? t : `\x1b[${k}m${t}\x1b[0m`);
+  process.stderr.write(`\r\x1b[2K  ${c('38;5;141', SPIN[spin++ % SPIN.length])} ${(label + '…').padEnd(31)} ${c('38;5;141', '█'.repeat(n))}${c('38;5;238', '░'.repeat(20 - n))} ${String(pc).padStart(2)}%  ${c('2', Math.round((Date.now() - T0) / 1000) + ' s')}`); };
+const ticker = PROG ? setInterval(draw, 120) : null; ticker?.unref();
+if (PROG) process.on('exit', () => process.stderr.write('\r\x1b[2K'));
+const mark = (name) => { if (process.env.SWEEPY_PROFILE) process.stderr.write(`${TS.padEnd(14)} ${String(Date.now() - TL).padStart(6)} ms\n`); TL = Date.now(); TS = name; draw(); };
 const run = (cmd, args, timeout = 8000) => {
   if (FIXTURE && ['docker', 'ps', 'lsof', 'ss', 'ollama', SH, 'plutil', 'sysctl', 'memory_pressure', 'colima', 'systemctl', 'journalctl'].includes(cmd)) return null; // test mode: only the pretend home
   try { return execFileSync(cmd, args, { timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }); }
