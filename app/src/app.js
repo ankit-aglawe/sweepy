@@ -156,7 +156,13 @@ const row = (it, { emo, sub, right = '', check = true, href = '', open = false }
 const card = (title, body, { cls = '', icon = '', end = '' } = {}) => `<section class="card ${cls}"><div class="card-h">${icon ? `<span class="ci">${icon}</span>` : ''}${title}<span class="end">${end}</span></div>${body}</section>`;
 const empty = (emo, text) => `<div class="empty"><span class="big">${emo}</span>${text}</div>`;
 const stat = (color, value, label) => `<div class="stat tile ${color}" style="min-height:0"><b>${value}</b><small>${label}</small></div>`;
-const gauge = (p, a) => `<svg class="gauge" viewBox="0 0 100 56"><path d="M10 50a40 40 0 0 1 80 0" stroke="#fff" stroke-width="12"/><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-width="12" pathLength="100" stroke-dasharray="${Math.max(2, Math.min(100, p))} 100"/></svg>`; // flat colour, no gradient
+const gauge = (p, a) => `<svg class="gauge" viewBox="0 0 100 56"><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-opacity=".22" stroke-width="12"/><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-width="12" pathLength="100" stroke-dasharray="${Math.max(2, Math.min(100, p))} 100"/></svg>`; // flat colour, no gradient
+// disk as a half gauge: used in white, the part of it Sweepy found in yellow at its end (what cleaning could give back), free as the track
+const ARC = 'M8 52a42 42 0 0 1 84 0';
+const diskGauge = (dk) => { const used = (1 - dk.free / dk.total) * 100, found = Math.min(used, allTotal / dk.total * 100), f = allTotal ? Math.max(found, 1.5) : 0;
+  return `<div class="disk-gauge" role="img" aria-label="${fmt(dk.free)} free of ${fmt(dk.total)}; Sweepy found ${fmt(allTotal)}"><svg viewBox="0 0 100 56" aria-hidden="true">
+    <path class="t" d="${ARC}"/><path class="u" d="${ARC}" pathLength="100" stroke-dasharray="${Math.max(0, used - f)} 100"/>${f ? `<path class="f" d="${ARC}" pathLength="100" stroke-dasharray="${f} 100" stroke-dashoffset="${-(used - f)}"/>` : ''}</svg>
+    <b>${fmt(dk.free)}</b><span>free of ${fmt(dk.total)}</span>${allTotal ? `<small><i></i>Sweepy found ${fmt(allTotal)}</small>` : ''}</div>`; };
 const memTag = (b) => `<span class="tag ${b > 500e6 ? 'red' : b > 150e6 ? 'orange' : ''}">◉ ${fmt(b)}</span>`;
 
 // ---------- views ----------
@@ -194,7 +200,7 @@ function home() {
       <h2>Free up <em>${fmt(safeTotal)}</em> safely</h2>
       <p>${fmt(allTotal)} found in ${cleanables.length} places. ${fmt(allTotal - safeTotal)} holds things you may want, so it waits for you to look.</p>
       <div class="hero-actions"><button class="btn yellow" data-clean="safe">🧹 Smart Clean</button><a class="btn glass" href="#caches">Review everything</a></div></div>
-    ${dk ? `<div class="disk-ring" style="--p:${usedP}" role="img" aria-label="${fmt(dk.free)} free of ${fmt(dk.total)}"><div><b>${fmt(dk.free)}</b><span>free of ${fmt(dk.total)}</span></div></div>` : ''}</section>`;
+    ${dk ? diskGauge(dk) : ''}</section>`;
 
   // 2. the four numbers people ask about
   const stats = `<div class="a-stats tiles4">
