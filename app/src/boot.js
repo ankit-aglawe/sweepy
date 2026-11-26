@@ -12,7 +12,7 @@ window.osWords = (s) => !BOOT_LINUX || typeof s !== 'string' ? s : s
   if (!t) { document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in ../sweepy-website.'; return; }
   let j = null;
   try { j = await t.core.invoke('load_scan'); } catch (e) { console.warn(e); }
-  try { if (j && JSON.parse(j).v !== 15) j = null; } catch { j = null; } // older scans have older actions: scan again
+  try { if (j && JSON.parse(j).v !== 16) j = null; } catch { j = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
   if (!j) {
     const o = document.getElementById('first-scan');
     // theme and language before app.js loads, so the first screen already looks right

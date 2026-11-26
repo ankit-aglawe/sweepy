@@ -73,4 +73,9 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
   const seen = new Map();
   for (const f of ['src/boot.js', 'src/i18n.js', 'src/app.js']) for (const n of names(f)) { if (seen.has(n)) throw new Error(`${n} is declared in both ${seen.get(n)} and ${f}`); seen.set(n, f); }
   console.log('ok: page scripts share no top-level names');
+  // the app (boot.js) and the CLI each check the scan's version: one out of step means a full rescan on every launch
+  const v = (f, re) => +(fs2.readFileSync(new URL(f, import.meta.url), 'utf8').match(re) || [])[1];
+  const want = v('scan.mjs', /SCAN_VERSION = (\d+)/), got = { 'src/boot.js': v('src/boot.js', /\.v !== (\d+)/), 'sweepy.mjs': v('sweepy.mjs', /SCAN_V = (\d+)/) };
+  for (const [f, n] of Object.entries(got)) if (n !== want) throw new Error(`${f} expects scan version ${n}, scan.mjs writes ${want}`);
+  console.log(`ok: app and CLI expect scan version ${want}`);
 }
