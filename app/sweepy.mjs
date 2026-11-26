@@ -111,7 +111,7 @@ const LISTS = {
   startup: (S) => startupItems(S).map((x) => ({ id: x.id, name: x.name, level: x.level, program: x.program, alwaysOn: x.keepAlive, appIsGone: x.missing, does: x.managed ? 'managed by your company IT: left alone' : does(x.action) })),
   ports: (S) => owners(S).map((o) => ({ id: o.id, name: o.name, level: o.level, command: o.cmd, does: o.action ? 'stops the app listening there' : 'part of macOS: left alone' })),
   skills: (S) => addonList(S, 'skill'), mcp: (S) => addonList(S, 'mcp'), plugins: (S) => addonList(S, 'plugin'), agents: (S) => addonList(S, 'agent'),
-  docker: (S) => [...(S.docker.quick || []).map((q) => ({ id: q.id, name: q.name, level: q.level === 'caution' ? 'careful' : q.level, command: q.cmd })),
+  docker: (S) => [...(S.docker.quick || []).map((q) => ({ id: q.id, name: q.name, ...(q.bytes ? { size: fmt(q.bytes) } : {}), level: q.level === 'caution' ? 'careful' : q.level, command: q.cmd })),
     ...[...S.docker.images].sort((a, b) => dsize(b.size) - dsize(a.size)).map((i) => ({ id: i.id, name: 'image ' + i.name, size: fmt(dsize(i.size)), created: i.created })),
     ...S.docker.containers.map((c) => ({ id: c.id, name: 'container ' + c.name, image: c.image, state: c.state, size: c.size }))],
 };

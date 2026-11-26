@@ -353,13 +353,23 @@ if (dockInfo) {
     action: tool('docker', ['rm', '-f', c.ID]), cmd: show(tool('docker', ['rm', '-f', c.ID])),
   }));
   dock.images = jl(['images', '--format', '{{json .}}']).map((i) => ({
-    id: 'docker-i-' + i.ID, name: i.Repository + ':' + i.Tag, size: i.Size, created: i.CreatedSince, action: tool('docker', ['rmi', i.ID]), cmd: show(tool('docker', ['rmi', i.ID])),
+    id: 'docker-i-' + i.ID, name: i.Repository + ':' + i.Tag, size: i.Size, created: /^5\d years ago$/.test(i.CreatedSince) ? 'build date unknown' : i.CreatedSince, // no date reads as 1970 action: tool('docker', ['rmi', i.ID]), cmd: show(tool('docker', ['rmi', i.ID])),
   }));
-  dock.volumes = jl(['volume', 'ls', '--format', '{{json .}}']).map((v) => ({ id: 'docker-v-' + v.Name, name: v.Name, driver: v.Driver, action: tool('docker', ['volume', 'rm', v.Name]), cmd: show(tool('docker', ['volume', 'rm', v.Name])) }));
+  // sizes and "used by" counts per volume come from `docker system df -v` (slow on big setups, so it gets its own wait)
+  let dfv = null; try { dfv = JSON.parse(run('docker', ['system', 'df', '-v', '--format', '{{json .}}'], 30000) || 'null'); } catch {}
+  const vinfo = new Map((dfv?.Volumes || []).map((v) => [v.Name, v]));
+  const dsz = (t) => { const m = /([\d.]+)\s*([kKMGT]?)B/.exec(t || ''); return m ? Math.round(m[1] * 1000 ** (m[2] ? 'kMGT'.indexOf(m[2] === 'K' ? 'k' : m[2]) + 1 : 0)) : 0; };
+  dock.volumes = jl(['volume', 'ls', '--format', '{{json .}}']).map((v) => { const i = vinfo.get(v.Name);
+    return { id: 'docker-v-' + v.Name, name: v.Name, driver: v.Driver, size: i?.Size, bytes: i ? dsz(i.Size) : 0, links: i ? +i.Links : null,
+      anonymous: /com\.docker\.volume\.anonymous/.test(v.Labels || i?.Labels || '') || /^[0-9a-f]{64}$/.test(v.Name),
+      action: tool('docker', ['volume', 'rm', v.Name]), cmd: show(tool('docker', ['volume', 'rm', v.Name])) }; });
+  // what `docker volume prune -f` really removes: since Docker 23 only unnamed volumes no container uses (named ones need --all)
+  const pruneAll = (parseInt(dockInfo, 10) || 99) < 23;
+  dock.volumePrune = dock.volumes.filter((v) => v.links === 0 && (pruneAll || v.anonymous)).reduce((t, v) => t + v.bytes, 0);
   dock.df = jl(['system', 'df', '--format', '{{json .}}']);
   dock.quick = [['prune', 'system prune -f', 'Remove stopped containers, unused networks, dangling images', 'caution'], // stopped containers can hold data ['builder', 'builder prune -f', 'Clear build cache', 'safe'],
-    ['images', 'image prune -a -f', 'Remove every image not used by a container', 'caution'], ['volumes', 'volume prune -f', 'Remove unused volumes (their data goes too)', 'caution']]
-    .map(([id, args, name, level]) => ({ id: 'docker-quick-' + id, name, level, action: tool('docker', args.split(' ')), cmd: 'docker ' + args }));
+    ['images', 'image prune -a -f', 'Remove every image not used by a container', 'caution'], ['volumes', 'volume prune -f', pruneAll ? 'Remove unused volumes (their data goes too)' : 'Remove unused unnamed volumes (their data goes too; named ones are kept)', 'caution']]
+    .map(([id, args, name, level]) => ({ id: 'docker-quick-' + id, name, level, action: tool('docker', args.split(' ')), cmd: 'docker ' + args, ...(id === 'volumes' ? { bytes: dock.volumePrune } : {}) }));
 }
 data.docker = dock;
 

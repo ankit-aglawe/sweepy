@@ -48,6 +48,7 @@ const ico = (n) => `<img class="bi" src="/icons/${n}.svg" alt="">`;
 const EMO = { 'System Caches': '🗄️', 'System Logs': '🧾', 'Time Machine': '🕰️', 'Startup Items': '🚀', Vite: '⚡', Bundler: '📦', MCP: '🔌', 'Next.js': '▲', Storybook: '📖', 'Browser bot': '🤖', 'Python server': '🐍', Jest: '🃏', Ollama: ico('ollama'), 'LM Studio': '🧠', Cursor: ico('cursor'), 'Node Modules': '📦', 'Python Venvs': '🐍', 'Next.js Builds': '▲', 'Rust Builds': '🦀', 'Turbo Caches': '⚡', 'Vitest Caches': '🧪', 'Local Databases': '🗄️', 'VM Disks': '💽', 'AI App Sandboxes': '📦', 'Other Caches': '🗂️', 'Agent Worktrees': '🌿', Running: '⚙️', Claude: ico('claude-color'), Codex: ico('codex-color'), Gemini: ico('gemini-color'), Editors: '📝', Models: ico('huggingface-color'), Testing: '🧪', Packages: '📦', Build: '🛠️', Docker: '🐳', Projects: '🗂️', node_modules: '📦', '.venv': '🐍', '.next': '▲', Vitest: '🧪', Kimi: ico('kimi-color'), OpenCode: ico('opencode'), Cline: ico('cline'), Goose: ico('goose'), Continue: '▶️', Aider: '🤝', 'Chat Apps': ico('openai'), Logs: '🧾', Trash: '🗑️', Mail: '✉️', Xcode: '🛠️', Backups: '📱', 'App Caches': '🗂️', 'Large Files': '🎞️' };
 // sidebar and page icons: Lucide (ISC licence), line style
 const ICON = {
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', // Lucide search
   home: '<path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>',
   docker: '<rect x="3" y="10" width="18" height="8" rx="2"/><path d="M7 10V7h3v3m1 0V7h3v3"/>',
   caches: '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M22 12H2M6 16h.01M10 16h.01"/>',
@@ -89,17 +90,17 @@ const dockerOff = (long) => D.state === 'busy' ? (long ? `${D.engine} is running
   : D.engine === 'Docker Desktop' ? (long ? 'Docker Desktop is closed. Open it, then scan again.' : 'Docker Desktop is closed')
   : D.engine === 'Colima' ? (long ? 'Colima is stopped. Run colima start, then scan again.' : 'Colima is stopped')
   : (long ? `${D.engine || 'Docker'} isn't running. Start it, then scan again.` : `${D.engine || 'Docker'} isn't running`);
-const volReclaim = parseSize(D.df.find((r) => /Volume/i.test(r.Type))?.Reclaimable);
+const volReclaim = D.volumePrune ?? parseSize(D.df.find((r) => /Volume/i.test(r.Type))?.Reclaimable); // older scans: df's figure (counts named volumes too)
 const dfSize = D.df.reduce((a, r) => a + parseSize(r.Size), 0);
 const quick = (k) => (D.quick || []).find((x) => x.id === 'docker-quick-' + k) || {};
 const buildReclaim = parseSize(D.df.find((r) => /Build Cache/i.test(r.Type))?.Reclaimable);
 // Smart Clean only takes Docker's build cache: exact size, rebuilt on the next build. `docker system prune` also removes
 // stopped containers (which can hold data) and the df "reclaimable" counts images it won't touch, so it stays a careful choice.
 if (buildReclaim) reg({ id: 'docker-prune', name: 'Docker build cache', group: 'Docker', bytes: buildReclaim, cmd: quick('builder').cmd, action: quick('builder').action, level: 'safe', note: 'Layers Docker keeps to speed up builds. Rebuilt on the next build.' });
-if (volReclaim) reg({ id: 'docker-volumes', name: 'Docker volumes no container uses', group: 'Docker', bytes: volReclaim, cmd: quick('volumes').cmd, action: quick('volumes').action, level: 'caution', note: 'Database files and other data of deleted containers. Check before removing.' });
+if (volReclaim) reg({ id: 'docker-volumes', name: 'Unnamed Docker volumes no container uses', group: 'Docker', bytes: volReclaim, cmd: quick('volumes').cmd, action: quick('volumes').action, level: 'caution', note: 'Data left by deleted containers. Named volumes (databases you set up) are kept: remove those one by one on the Docker page.' });
 D.containers.forEach((c) => reg({ ...c, bytes: parseSize(c.size), group: 'Docker', level: 'caution' }));
 D.images.forEach((i) => reg({ ...i, bytes: parseSize(i.size), group: 'Docker', level: 'caution' }));
-D.volumes.forEach((v) => reg({ ...v, group: 'Docker', level: 'caution' }));
+D.volumes.forEach((v) => reg({ ...v, bytes: v.bytes || 0, group: 'Docker', level: 'caution' }));
 (S.ai.ollama || []).forEach((m) => reg({ ...m, bytes: parseSize(m.size), group: 'Models', level: 'caution' }));
 // "node /opt/homebrew/bin/rea mcp" -> "rea"; app bundles -> their binary name
 const RUNNERS = ['node', 'npx', 'python', 'python3', 'uv', 'uvx', 'bun', 'bunx', 'deno', 'npm', 'pnpm'];
@@ -130,6 +131,7 @@ const levelTag = (x) => perm(x) ? '<span class="tag red" title="Deleted for good
   : x.level === 'caution' ? '<span class="tag warn" title="Holds things you may want. Goes to the Trash, so you can put it back">Careful</span>' : '';
 const known = (x) => (x?.frees === 'unknown' ? 0 : x?.bytes || 0); // what a clean surely frees
 const sz = (x) => (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes); // a VM trim gives back an unknown part of it
+// the page-wide Select all (across every card) leaves Permanent items for you to tick one by one
 const bulkTicks = (root) => [...root.querySelectorAll('.tick[data-id]')].filter((t) => !perm(REG.get(t.dataset.id)));
 const safeTotal = cleanables.filter(smartSafe).reduce((a, x) => a + x.bytes, 0);
 const allTotal = cleanables.filter((x) => !x.subsetOf).reduce((a, x) => a + x.bytes, 0); // old-log items are inside their folder's size
@@ -254,7 +256,10 @@ function docker() {
   const quick = (D.quick || []).map((q) => row({ id: q.id, name: q.name, path: q.cmd }, { emo: '⚡', check: false, right: lvl(q.level) + (APP ? copyBtn(q.action, 'Run') : `<button class="copy" data-cmd="${esc(q.cmd)}">Copy</button>`) })).join('');
   const cont = D.containers.map((c) => row(c, { emo: c.state === 'running' ? '🟢' : '⚪', sub: `${c.image} · ${c.status}${c.ports ? ' · ' + c.ports : ''}`, right: `<span class="size">${fmt(parseSize(c.size))}</span>` })).join('');
   const imgs = D.images.map((i) => row(i, { emo: '🧱', sub: i.created, right: `${i.name.includes('<none>') ? '<span class="tag red">Dangling</span>' : ''}<span class="size">${fmt(parseSize(i.size))}</span>` })).join('');
-  const vols = D.volumes.map((v) => /^[0-9a-f]{64}$/.test(v.name) ? row({ ...v, name: v.name.slice(0, 12) + '…' }, { emo: '💾', sub: 'Unnamed volume · ' + v.driver, right: '<span class="tag">Unnamed</span>' }) : row(v, { emo: '💾', sub: v.driver })).join('');
+  // biggest first, unused before used; each says whether a container still needs it
+  const vols = [...D.volumes].sort((a, b) => (a.links > 0) - (b.links > 0) || (b.bytes || 0) - (a.bytes || 0)).map((v) => row({ ...v, name: v.anonymous ? v.name.slice(0, 12) + '…' : v.name },
+    { emo: '💾', sub: `${v.anonymous ? 'Unnamed · ' : ''}${v.links == null ? v.driver : v.links ? `Used by ${v.links} container${v.links > 1 ? 's' : ''}` : 'No container uses it'}`,
+      right: `${v.links > 0 ? '<span class="tag green">In use</span>' : v.links === 0 ? '<span class="tag">Not used</span>' : ''}${v.bytes ? `<span class="size">${fmt(v.bytes)}</span>` : ''}` })).join('');
   return `<div class="grid g4" style="margin-bottom:20px">${stats}</div><div class="cols2"><div class="col">
     ${card('Quick Clean', `<ul class="list">${quick}</ul>`, { icon: '⚡' })}
     ${imgs ? listCard(`Images <small>${D.images.length}</small>`, imgs, { icon: '🧱', act: 'Remove' }) : card('Images', empty('📭', 'No images'), { icon: '🧱' })}</div><div class="col">
@@ -786,9 +791,25 @@ function renderPage() {
   document.documentElement.style.setProperty('--top-h', ($('.topbar')?.offsetHeight || 0) + 'px');
 }
 const toast = (msg) => { const el = $('#toast'); el.textContent = ow(t(msg) || msg); el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); };
+// where an item lives, for search results found on other pages
+const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : procs.includes(x) || leftovers.includes(x) ? 'processes' : systemItems.includes(x) ? 'system'
+  : x.group === 'Docker' ? 'caches/docker' : whereIs(x);
+const pageBase = (h) => (h.startsWith('item=') ? pageOf(AI_BY_ID.get(h.slice(5)) || {}) : h.split('/')[0]);
 function filter() {
   const q = $('#q').value.trim().toLowerCase();
-  document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li').forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q)));
+  const els = [...document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li')].filter((el) => !el.closest('.q-res'));
+  els.forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q)));
+  $('#view .q-res')?.remove();
+  if (!q) return;
+  // search covers every page, not just this one: matches elsewhere link to where they live
+  const seen = new Set(), hits = [...REG.values(), ...AI_ALL].filter((x) => [x.name, x.path, x.group].some((v) => String(v || '').toLowerCase().includes(q)))
+    .map((x) => ({ x, href: hrefOf(x) })).filter(({ x, href }) => pageBase(href) !== current && !seen.has(x.id) && seen.add(x.id))
+    .sort((a, b) => known(b.x) - known(a.x)); // biggest space first; processes and add-ons after
+  const place = (h) => TABS.find((tb) => tb[0] === pageBase(h))?.[1] || '';
+  const html = hits.length ? card(`${t('Elsewhere in Sweepy') || 'Elsewhere in Sweepy'} <small>${hits.length}</small>`, `<ul class="list">${hits.slice(0, 8).map(({ x, href }) => row(x, { check: false, href,
+      sub: [place(href), x.group].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '), right: x.bytes ? `<span class="size">${sz(x)}</span>` : '' })).join('')}</ul>`, { cls: 'q-res', icon: svg('search', 16) })
+    : els.some((el) => !el.classList.contains('hide')) ? '' : `<section class="card q-res">${empty('🔍', `${t('Nothing matches') || 'Nothing matches'} “${esc($('#q').value.trim())}”`)}</section>`;
+  $('#view').insertAdjacentHTML('afterbegin', html);
 }
 
 // ---------- clean dialog ----------
@@ -871,7 +892,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-clean-page]')) return cleanIds([...new Set([...document.querySelectorAll('#view .tick[data-id]:checked')].map((t) => t.dataset.id))]);
   const sa = e.target.closest('[data-selall]');
   if (sa) {
-    const ticks = bulkTicks(sa.closest('.card')), all = ticks.every((t) => t.checked);
+    const ticks = [...sa.closest('.card').querySelectorAll('.tick[data-id]')], all = ticks.every((t) => t.checked); // one card = one deliberate group: all of it
     ticks.forEach((t) => { t.checked = !all; all ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); });
     return syncCards();
   }
@@ -955,8 +976,7 @@ function syncCards() {
     btn.disabled = !on.length;
     btn.textContent = on.length ? `${act} ${on.length}${bytes ? ' · ' + fmt(bytes) : ''}` : `Select items to ${act.toLowerCase()}`;
     const sa = c.querySelector('[data-selall]');
-    const bulk = bulkTicks(c);
-    if (sa) sa.textContent = bulk.length && bulk.every((t) => t.checked) ? 'Unselect all' : 'Select all';
+    if (sa) sa.textContent = ticks.length && on.length === ticks.length ? 'Unselect all' : 'Select all';
   });
   const pb = $('#view [data-clean-page]');
   if (pb) {
@@ -1073,8 +1093,8 @@ $('#view').addEventListener('click', async (e) => {
 });
 
 // "What are you looking for?" quick-jump menu
-const FIND = [['🐳', 'Docker containers', 'caches/docker', ''], ['🧪', 'Vitest caches', 'projects', 'vitest'], [ico('claude-color'), 'Claude Code cache', 'caches', 'claude'], [ico('huggingface-color'), 'AI models', 'caches', 'models'],
-  ['🔌', 'MCP', 'mcp', ''], ['🎯', 'Skills', 'skills', ''], ['🛡️', 'Safety warnings', 'skills', ''], ['📦', 'node_modules', 'projects', 'node_modules'], ['🗑️', 'Mac junk & big files', 'mac', ''], ['⚙️', 'Running dev tools', 'processes', '']];
+const FIND = [['🐳', 'Docker containers', 'caches/docker', ''], ['🧪', 'Vitest caches', 'projects/testing', ''], [ico('claude-color'), 'Claude Code cache', 'caches/claude', ''], [ico('huggingface-color'), 'AI models', 'caches/models', ''],
+  ['🔌', 'MCP', 'mcp', ''], ['🎯', 'Skills', 'skills', ''], ['🛡️', 'Safety warnings', 'skills', ''], ['📦', 'node_modules', 'projects/node-modules', ''], ['🗑️', 'Mac junk & big files', 'mac', ''], ['⚙️', 'Running dev tools', 'processes', '']];
 const findBtn = $('#find'), findMenu = $('#find-menu');
 findMenu.innerHTML = FIND.map(([e, label, h, q], i) => `<button type="button" role="menuitem" data-find="${i}"><span>${e}</span>${label}</button>`).join('');
 const setFind = (open) => { findMenu.hidden = !open; findBtn.setAttribute('aria-expanded', String(open)); if (open) findMenu.querySelector('button').focus(); };

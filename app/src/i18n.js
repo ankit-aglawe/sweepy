@@ -77,6 +77,8 @@ window.I18N = {
   'Select items to stop': ['Elige qué detener', 'Choisir quoi arrêter', 'Auswahl zum Beenden', '停止する項目を選択', '选择要停止的项', 'रोकने के आइटम चुनें', '중지할 항목 선택'],
   'Select all': ['Seleccionar todo', 'Tout sélectionner', 'Alle auswählen', 'すべて選択', '全选', 'सभी चुनें', '모두 선택'],
   'Careful': ['Cuidado', 'Prudence', 'Vorsicht', '注意', '谨慎', 'सावधान', '주의'],
+  'Elsewhere in Sweepy': ['En otras partes de Sweepy', 'Ailleurs dans Sweepy', 'Anderswo in Sweepy', 'Sweepy の他の場所', 'Sweepy 中的其他位置', 'Sweepy में और कहीं', 'Sweepy의 다른 곳'],
+  'Nothing matches': ['Nada coincide con', 'Aucun résultat pour', 'Keine Treffer für', '一致なし:', '没有匹配', 'कुछ नहीं मिला:', '일치 항목 없음:'],
   'Permanent': ['Permanente', 'Définitif', 'Endgültig', '完全削除', '永久删除', 'स्थायी', '영구 삭제'],
   'Safe': ['Seguro', 'Sûr', 'Sicher', '安全', '安全', 'सुरक्षित', '안전'],
   'in your dev space': ['en tu espacio dev', 'dans votre espace dev', 'in deinem Dev-Speicher', '開発スペース内', '在开发空间中', 'आपकी डेव स्पेस में', '개발 공간에'],
