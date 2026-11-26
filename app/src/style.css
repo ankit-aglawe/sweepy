@@ -5,17 +5,23 @@
   --purple:#7b60ed;--purple-2:#9077f6;--purple-soft:#efeafd;--purple-ink:#5b41d6;--soft:#f4f4f7;--ink-2:#55555f;
   --bg:#f5f5f5;--card:#fff;--ink:#111114;--muted:#8b8b95;--line:#ededf1;
   --yellow:#fbd34d;--yellow-ink:#3d3200;
-  --blue:#e4f2fe;--wave:#84cbfc;--cream:#ffefd8;--green:#eaf6d6;--pink:#ffeced;
+  --blue:#e4f2fe;--wave:#84cbfc;--track:#f0f0f3;--cream:#ffefd8;--green:#eaf6d6;--pink:#ffeced;
   --ok:#22c06b;--red:#f2655a;--orange:#ff9f43;
   color-scheme:light;
   --r-lg:24px;--r-md:18px;--r-sm:12px;
   --display:"Bagel Fat One",system-ui,sans-serif;
   --sans:"Plus Jakarta Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
 }
+/* dark theme = "Night", the app icon's tile colour (#1F1A2E): every surface is that violet-ink at a different height,
+   so the purple brand sits at home instead of on grey. Pastel tiles share one lightness and chroma, only the hue changes. */
 :root[data-theme=dark]{color-scheme:dark;
-  --bg:#141318;--card:#1f1e25;--ink:#f1f0f6;--ink-2:#c3c2cc;--muted:#8e8d99;--line:#2e2d36;--soft:#28272f;
-  --purple-soft:#2c2547;--purple-ink:#b9a8ff;
-  --blue:#1c2a3a;--cream:#33291b;--green:#1f2c1c;--pink:#3a2226;--yellow-ink:#3d3200}
+  --bg:oklch(.165 .018 293);--card:oklch(.215 .024 293);--soft:oklch(.265 .026 293);--line:oklch(.295 .024 293);
+  --ink:oklch(.955 .008 293);--ink-2:oklch(.8 .016 293);--muted:oklch(.66 .02 293);
+  --purple-soft:oklch(.33 .085 290);--purple-ink:oklch(.83 .1 290);
+  --c-blue:oklch(.74 .12 245);--c-green:oklch(.78 .15 150);--c-pink:oklch(.74 .14 20);--c-cream:oklch(.82 .13 80);
+  --blue:color-mix(in oklch,var(--c-blue) 15%,var(--card));--green:color-mix(in oklch,var(--c-green) 14%,var(--card));
+  --pink:color-mix(in oklch,var(--c-pink) 15%,var(--card));--cream:color-mix(in oklch,var(--c-cream) 14%,var(--card));
+  --wave:oklch(.52 .09 240);--track:oklch(.3 .022 293);--raised:oklch(.33 .03 293);--yellow-ink:#3d3200}
 
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -200,7 +206,7 @@ a.tile{transition:transform .15s}a.tile:hover{transform:translateY(-2px)}
 .rings{display:flex;gap:12px;justify-content:space-around;margin-bottom:16px}
 .note{margin:0 0 14px}
 .ring{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;text-align:center;position:relative;flex:none}
-.ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),#f0f0f3 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
+.ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--track) 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
 .ring span{font-size:10px;color:var(--muted);display:block;line-height:1}
 .ring b{font-size:19px;line-height:1.1}
 .ring-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600}
@@ -734,8 +740,30 @@ html.in-app .tgrid{background:var(--bg);padding:4px 0 10px;margin-bottom:6px}
 :root[data-theme=dark] :is(.ai-box.red,.ai-res.red,.safety.red){background:rgba(242,101,90,.12)}
 :root[data-theme=dark] :is(.ai-res.orange,.safety.orange){background:rgba(255,159,67,.12)}
 :root[data-theme=dark] :is(.ai-res.green,.safety.green){background:rgba(34,192,107,.12)}
-:root[data-theme=dark] .switch input:not(:checked)+span{background:#3a3942}
-:root[data-theme=dark] ::-webkit-scrollbar-thumb{background:#3d3657;background-clip:content-box}
+:root[data-theme=dark] .switch input:not(:checked)+span{background:var(--raised)}
+:root[data-theme=dark] ::-webkit-scrollbar-thumb{background:var(--raised);background-clip:content-box}
+/* controls filled with ink in light (black on white) would turn white here: the selected ones take the brand purple,
+   the rest a raised surface */
+:root[data-theme=dark] :is(.btn.dark,.chip-btn[aria-expanded="true"]){background:var(--purple);color:#fff}
+:root[data-theme=dark] .arrow{background:var(--soft);color:var(--ink)}
+:root[data-theme=dark] .tpill.on{background:var(--purple-soft);border-color:var(--purple);color:var(--ink)}
+:root[data-theme=dark] .hcard.all.on{border-color:var(--purple-ink);box-shadow:none}
+:root[data-theme=dark] .seg-btn.on{background:var(--purple-soft);color:var(--ink);box-shadow:none}
+:root[data-theme=dark] .btn.ghost{background:transparent;border:1px solid color-mix(in oklch,var(--ink) 22%,transparent)}
+:root[data-theme=dark] .toast{background:var(--raised);color:var(--ink);box-shadow:0 12px 32px -8px oklch(0 0 0/.6)}
+/* no shadows read on dark: a faint top light lifts cards off the background instead */
+:root[data-theme=dark] :is(.card,.sidebar,.tile,.search,.hcard){box-shadow:inset 0 1px 0 oklch(1 0 0/.05)}
+/* pastel tiles: dark pastels turn to mud (cream becomes brown), so a tile is the card with a breath of its colour,
+   a hairline of it, and on the summary tiles the number in it */
+:root[data-theme=dark] :is(.blue,.t-blue){--c:var(--c-blue)}
+:root[data-theme=dark] :is(.green,.t-green){--c:var(--c-green)}
+:root[data-theme=dark] :is(.pink,.t-pink){--c:var(--c-pink)}
+:root[data-theme=dark] :is(.cream,.t-cream){--c:var(--c-cream)}
+:root[data-theme=dark] :is(.tile,.hcard):is(.blue,.green,.pink,.cream){box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--c) 20%,transparent)}
+:root[data-theme=dark] .stat b{color:var(--c,var(--ink))}
+:root[data-theme=dark] .tpill.on .tp-n{color:var(--ink-2)}
+/* the Claude card's glow is drawn for a light page: same colours, less glare */
+:root[data-theme=dark] .hero-img.t-claude{background:radial-gradient(circle at 85% 15%,#f0a87a66 0,transparent 45%),linear-gradient(135deg,#e2825e,#c85a52 60%,#a8445e)!important}
 /* Space by Type in a narrow side card: drop the % so type names are readable */
 .split-list{container-type:inline-size}
 @container (max-width:380px){.split-list li{grid-template-columns:10px 1fr auto;gap:6px}.split-list .pc{display:none}}
@@ -743,7 +771,7 @@ html.in-app .tgrid{background:var(--bg);padding:4px 0 10px;margin-bottom:6px}
 :root[data-theme=dark] :is(.emo:has(.hlogo),.tp-logo:has(.bi)){background:#ecebf1} /* brand logos are drawn for light backgrounds */
 :root[data-theme=dark] .tpill.on .tp-warn{background:#fff1dc;color:#c87400}
 :root[data-theme=dark] .safety li.risky{color:#ff8f86}
-:root[data-theme=dark] .pop-menu{background:#2a2931;border:1px solid var(--line);box-shadow:0 16px 32px -8px rgba(0,0,0,.6)} /* card-coloured menus vanish on dark cards */
+:root[data-theme=dark] .pop-menu{background:var(--soft);border:1px solid var(--line);box-shadow:0 16px 32px -8px rgba(0,0,0,.6)} /* card-coloured menus vanish on dark cards */
 
 /* AI Apps: one card per app */
 .app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:stretch}

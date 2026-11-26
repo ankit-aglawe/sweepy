@@ -189,7 +189,7 @@ function home() {
 
   // 2. the four numbers people ask about
   const stats = `<div class="a-stats tiles4">
-    ${D.installed ? `<a class="tile blue" href="#docker"><h4>Docker</h4><svg class="wave" viewBox="0 0 200 80" preserveAspectRatio="none"><path d="M0 20C40 0 60 40 100 22s70-10 100 6v52H0z" fill="#84cbfc" stroke="none"/></svg>
+    ${D.installed ? `<a class="tile blue" href="#docker"><h4>Docker</h4><svg class="wave" viewBox="0 0 200 80" preserveAspectRatio="none"><path d="M0 20C40 0 60 40 100 22s70-10 100 6v52H0z" style="fill:var(--wave)" stroke="none"/></svg>
       <div class="v">${D.running ? runningC + ' running' : D.state === 'busy' ? 'Busy' : 'Off'}<small>${D.running ? D.containers.length + ' containers · ' + fmt(dfSize) : dockerOff()}</small></div></a>`
     : `<a class="tile blue" href="#processes/ports"><h4>Open ports</h4><div class="v">${S.ports.length}<small>apps listening for connections</small></div></a>`}
     <a class="tile green" href="#processes"><h4>Dev tools running</h4><svg class="pulse" viewBox="0 0 160 34"><path d="M0 18h40l6-12 8 24 6-18 5 6h25l6-14 8 22 5-8h51"/></svg><div class="v">${devProcs}<small>${forgotten.length ? forgotten.length + ' up over a day' : procs.length + ' processes in all'}</small></div></a>
