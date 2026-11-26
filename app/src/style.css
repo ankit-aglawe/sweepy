@@ -19,8 +19,8 @@
   --ink:oklch(.955 .008 293);--ink-2:oklch(.8 .016 293);--muted:oklch(.66 .02 293);
   --purple-soft:oklch(.33 .085 290);--purple-ink:oklch(.83 .1 290);
   --c-blue:oklch(.74 .12 245);--c-green:oklch(.78 .15 150);--c-pink:oklch(.74 .14 20);--c-cream:oklch(.82 .13 80);
-  --blue:color-mix(in oklch,var(--c-blue) 15%,var(--card));--green:color-mix(in oklch,var(--c-green) 14%,var(--card));
-  --pink:color-mix(in oklch,var(--c-pink) 15%,var(--card));--cream:color-mix(in oklch,var(--c-cream) 14%,var(--card));
+  --blue:color-mix(in oklab,var(--c-blue) 21%,var(--card));--green:color-mix(in oklab,var(--c-green) 19%,var(--card));
+  --pink:color-mix(in oklab,var(--c-pink) 20%,var(--card));--cream:color-mix(in oklab,var(--c-cream) 18%,var(--card));
   --wave:oklch(.52 .09 240);--track:oklch(.3 .022 293);--raised:oklch(.33 .03 293);--yellow-ink:#3d3200}
 
 *{box-sizing:border-box}
@@ -758,14 +758,13 @@ html.in-app .tgrid{background:var(--bg);padding:4px 0 10px;margin-bottom:6px}
 :root[data-theme=dark] .btn.ghost{background:transparent;border:1px solid color-mix(in oklch,var(--ink) 22%,transparent)}
 :root[data-theme=dark] .toast{background:var(--raised);color:var(--ink);box-shadow:0 12px 32px -8px oklch(0 0 0/.6)}
 /* no shadows read on dark: a faint top light lifts cards off the background instead */
-:root[data-theme=dark] :is(.card,.sidebar,.tile,.search,.hcard){box-shadow:inset 0 1px 0 oklch(1 0 0/.05)}
-/* pastel tiles: dark pastels turn to mud (cream becomes brown), so a tile is the card with a breath of its colour,
-   a hairline of it, and on the summary tiles the number in it */
+:root[data-theme=dark] :is(.card,.sidebar,.search){box-shadow:inset 0 1px 0 oklch(1 0 0/.04)}
+/* pastel tiles: dark pastels turn to mud (cream becomes brown), so a tile is the card tinted with its colour
+   (no outline: like light mode, the fill alone sets it apart), and on the summary tiles the number in it */
 :root[data-theme=dark] :is(.blue,.t-blue){--c:var(--c-blue)}
 :root[data-theme=dark] :is(.green,.t-green){--c:var(--c-green)}
 :root[data-theme=dark] :is(.pink,.t-pink){--c:var(--c-pink)}
 :root[data-theme=dark] :is(.cream,.t-cream){--c:var(--c-cream)}
-:root[data-theme=dark] :is(.tile,.hcard):is(.blue,.green,.pink,.cream){box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--c) 20%,transparent)}
 :root[data-theme=dark] .stat b{color:var(--c,var(--ink))}
 :root[data-theme=dark] .tpill.on .tp-n{color:var(--ink-2)}
 /* the Claude card's glow is drawn for a light page: same colours, less glare */

@@ -802,7 +802,7 @@ const LEVEL_TEXT = { safe: ['green', 'Safe', 'Rebuilt or downloaded again when i
 const levelOf = (x) => x.frees === 'unknown' ? 'trim' : perm(x) ? 'permanent' : x.level === 'caution' ? 'careful' : 'safe';
 const doesOf = (a) => !a ? 'Nothing automatic: copy the command and run it yourself.'
   : ({ delete: 'Deletes it.', trash: 'Moves it to the Trash.', prune: `Deletes files older than ${a.days} days (keeps memory files).`,
-    admin: 'Cleans a system folder (asks for your Mac password).' }[a.kind]) || (a.bin ? `Runs ${[a.bin, ...(a.args || [])].join(' ')}` : 'Cleans it.');
+    admin: 'Cleans a system folder. macOS asks for your password.' }[a.kind]) || (a.bin ? `Runs ${[a.bin, ...(a.args || [])].join(' ')}` : 'Cleans it.');
 const realPath = (x) => x.action?.paths?.[0] || x.action?.dir || (S.home && x.path?.startsWith('~/') ? S.home + x.path.slice(1) : x.path?.startsWith('/') ? x.path : null);
 // detail sheet for anything on the cleanup pages: the full note, what the level means, what cleaning runs
 function openItem(id) {

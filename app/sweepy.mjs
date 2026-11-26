@@ -72,7 +72,14 @@ const lvl = (x) => (x.frees === 'unknown' ? 'trim' : x.level === 'caution' ? (['
 const item = (x) => ({ id: x.id, name: x.name, group: x.group, size: (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes), level: lvl(x), path: x.path, note: x.note, does: does(x.action), ...(x.lastUsed != null ? { lastChangedDaysAgo: x.lastUsed } : {}) });
 // same rule as the app's Smart Clean: safe, has an action, frees a known amount, and not part of a folder that is itself taken
 const smart = (x, all) => x.level === 'safe' && x.action && x.frees !== 'unknown' && !(x.subsetOf && all.find((p) => p.id === x.subsetOf)?.level === 'safe');
-const cleanables = (S) => [...S.caches, ...S.mac, ...(S.hidden || []), ...S.projects, ...S.vitest].filter((x) => x.bytes > 0).sort((a, b) => b.bytes - a.bytes);
+// the same two Docker items the app counts: the build cache and the unnamed volumes `docker volume prune` removes
+const dockerReclaim = (S) => { const D = S.docker; if (!D?.running) return [];
+  const q = (k) => (D.quick || []).find((x) => x.id === 'docker-quick-' + k) || {}, df = (re) => dsize(D.df.find((r) => re.test(r.Type))?.Reclaimable);
+  const build = df(/Build Cache/i), vol = D.volumePrune ?? df(/Volume/i);
+  return [build && { id: 'docker-prune', name: 'Docker build cache', group: 'Docker', bytes: build, level: 'safe', action: q('builder').action, cmd: q('builder').cmd, note: 'Layers Docker keeps to speed up builds. Rebuilt on the next build.' },
+    vol && { id: 'docker-volumes', name: 'Unnamed Docker volumes no container uses', group: 'Docker', bytes: vol, level: 'caution', action: q('volumes').action, cmd: q('volumes').cmd,
+      note: 'Data left by deleted containers. Named volumes (databases you set up) are kept.' }].filter(Boolean); };
+const cleanables = (S) => [...S.caches, ...S.mac, ...(S.hidden || []), ...S.projects, ...S.vitest, ...dockerReclaim(S)].filter((x) => x.bytes > 0).sort((a, b) => b.bytes - a.bytes);
 const owners = (S) => [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, action: o.action, cmd: o.cmd, level: o.action ? '' : 'macOS', group: 'Ports' }));
 const procItems = (S) => S.processes.map((p) => ({ id: p.id, name: [p.kind === 'Claude' && !p.task && /Claude\.app/.test(p.cmd) ? 'Claude app' : p.kind, p.task, p.chat].filter(Boolean).join(' · '), bytes: p.rss, action: p.action, cmd: 'kill ' + p.pid, level: '', group: 'Running', uptime: p.uptime }));
 const startupItems = (S) => S.startup.map((x) => ({ ...x, level: x.managed ? 'IT' : x.scope === 'you' ? 'you' : 'system', group: 'Startup', cmd: x.cmd }));
@@ -86,7 +93,7 @@ const allItems = (S) => [...cleanables(S), ...(S.system || []), ...(S.leftovers 
 
 function summary(S) {
   const all = cleanables(S), m = S.memory, d = S.disk;
-  const safe = all.filter((x) => smart(x, all)), whole = all.filter((x) => !x.subsetOf && x.frees !== 'unknown'); // a VM trim frees an unknown amount; old logs are inside their folder's size
+  const safe = all.filter((x) => smart(x, all)), whole = all.filter((x) => !x.subsetOf && x.frees !== 'unknown' && (x.action || !(S.hidden || []).includes(x))); // same as the app: hidden items count only if Sweepy can clean them // a VM trim frees an unknown amount; old logs are inside their folder's size
   const swapP = m?.swapTotal ? m.swapUsed / m.swapTotal : 0;
   return {
     scannedAt: S.scannedAt,
