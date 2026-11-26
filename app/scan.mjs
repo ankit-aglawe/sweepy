@@ -89,7 +89,7 @@ const runLater = (cmd, args, timeout = 8000) => (FIXTURE && cmd === 'memory_pres
   : new Promise((done) => execFile(cmd, args, { timeout, encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => done(e && !out ? null : String(out || ''))));
 
 const SCAN_VERSION = 16; // bump when the scan's shape changes (the app and CLI rescan older ones)
-const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : 'mac', scannedAt: new Date().toISOString() };
+const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : 'mac', scannedAt: new Date().toISOString(), home: H }; // home: so the app can show ~ paths in Finder
 
 mark('caches');
 // ---------- Caches ----------

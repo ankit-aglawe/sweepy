@@ -150,7 +150,7 @@ const selAll = '<button class="selall" data-selall>Select all</button>';
 const listCard = (title, rows, { icon = '', cls = '', end = '', act = 'Clean', foot = '' } = {}) => card(title,
   `<ul class="list">${rows}</ul>${foot}${act ? `<button class="btn yellow block card-clean" data-clean-card data-act="${act}" disabled>Select items to ${act.toLowerCase()}</button>` : ''}`,
   { icon, cls: cls + ' list-card', end: end + (rows.includes('class="tick') ? selAll : '') });
-const row = (it, { emo, sub, right = '', check = true, href = '' } = {}) => `<li class="row${href ? ' go' : ''}"${href ? ` data-href="${esc(href)}" role="link" tabindex="0"` : ''}>${check ? tick(it.id) : ''}
+const row = (it, { emo, sub, right = '', check = true, href = '', open = false } = {}) => `<li class="row${href || open ? ' go' : ''}"${href ? ` data-href="${esc(href)}" role="link" tabindex="0"` : open ? ` data-open="${esc(it.id)}" role="button" tabindex="0" aria-label="Details: ${esc(it.name)}"` : ''}>${check ? tick(it.id) : ''}
   <span class="emo">${emo || EMO[it.group] || '📁'}</span>
   <span class="main"><b>${esc(it.name)}</b><small>${esc(sub ?? it.path ?? '')}</small></span>${right ? `<span class="meta">${right}</span>` : ''}</li>`;
 const card = (title, body, { cls = '', icon = '', end = '' } = {}) => `<section class="card ${cls}"><div class="card-h">${icon ? `<span class="ci">${icon}</span>` : ''}${title}<span class="end">${end}</span></div>${body}</section>`;
@@ -278,7 +278,7 @@ function groupedPage(list, what, opts = {}) {
   const lim = opts.limit || Infinity;
   const cards = groups.map(([g, l]) => listCard(
     `${g} <small>${fmt(sum(l.filter((c) => !c.subsetOf)))}</small>`,
-    l.sort((a, b) => b.bytes - a.bytes).slice(0, lim).map((c) => row(c, { check: !!c.action, sub: c.note ? `${c.path} — ${c.note}` : c.path,
+    l.sort((a, b) => b.bytes - a.bytes).slice(0, lim).map((c) => row(c, { check: !!c.action, open: true, sub: c.note ? `${c.path} — ${c.note}` : c.path,
       right: `${c.action?.kind === 'admin' ? '<span class="tag purple">🔒 Password</span>' : ''}${c.lastUsed != null ? `<span class="tag">${c.lastUsed}d ago</span>` : ''}${levelTag(c)}<span class="size">${sz(c)}</span>${c.action || !c.cmd ? '' : `<button class="copy" data-cmd="${esc(c.cmd)}">Copy command</button>`}` })).join(''),
     { icon: EMO[g] || '📁', act: opts.compact === false ? 'Clean' : null, foot: l.length > lim && opts.more ? `<a class="card-link" href="${opts.more(g)}">Show all ${l.length} ${svg('arrow', 13)}</a>` : '' }));
   const heights = groups.map(([, l]) => Math.min(l.length, lim) + (opts.compact === false ? 3 : 2));
@@ -292,7 +292,7 @@ function groupedPage(list, what, opts = {}) {
   const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span><button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
   const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action && c.frees !== 'unknown'), safe = sum(safeL);
   return `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(tot), what)}${stat('green', fmt(safe), 'safe to clean')}${stat('pink', fmt(tot - safe), 'needs a look first')}<button class="stat tile blue tile-btn" data-clean-list="${esc(safeL.map((c) => c.id).join('|'))}" ${safe ? '' : 'disabled'}><b>🧹 Clean safe</b><small>${fmt(safe)} in one click</small></button></div>
-    ${bar}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
+    ${bar}${list.some((c) => c.level === 'caution') ? LEGEND : ''}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
 }
 // ---------- Dev Space: everything developer and AI tools keep, with a tab per group and Docker ----------
 // ---------- Tabbed pages: All (bento of every group, "Show all" opens its tab) + one tab per group ----------
@@ -791,6 +791,39 @@ function renderPage() {
   document.documentElement.style.setProperty('--top-h', ($('.topbar')?.offsetHeight || 0) + 'px');
 }
 const toast = (msg) => { const el = $('#toast'); el.textContent = ow(t(msg) || msg); el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); };
+// what each level means, in one line under the summary tiles (and in full on an item's detail sheet)
+const LEGEND = `<p class="legend"><span><span class="tag green">Safe</span> rebuilt or downloaded again when needed</span>
+  <span><span class="tag warn">Careful</span> may hold things you want: goes to the Trash, so you can put it back</span>
+  <span><span class="tag red">Permanent</span> deleted for good, not to the Trash</span></p>`;
+const LEVEL_TEXT = { safe: ['green', 'Safe', 'Rebuilt or downloaded again when it’s needed. Nothing you made is lost.'],
+  careful: ['orange', 'Careful', 'It may hold things you want to keep. Cleaning moves it to the Trash, so you can put it back until you empty the Trash.'],
+  permanent: ['red', 'Permanent', 'Cleaning deletes it for good: it does not go to the Trash. Only clean it if you are sure you don’t need it.'],
+  trim: ['green', 'Safe', 'Gives unused space back to your Mac. The amount shown is the most it could free; the real amount depends on what’s inside.'] };
+const levelOf = (x) => x.frees === 'unknown' ? 'trim' : perm(x) ? 'permanent' : x.level === 'caution' ? 'careful' : 'safe';
+const doesOf = (a) => !a ? 'Nothing automatic: copy the command and run it yourself.'
+  : ({ delete: 'Deletes it.', trash: 'Moves it to the Trash.', prune: `Deletes files older than ${a.days} days (keeps memory files).`,
+    admin: 'Cleans a system folder (asks for your Mac password).' }[a.kind]) || (a.bin ? `Runs ${[a.bin, ...(a.args || [])].join(' ')}` : 'Cleans it.');
+const realPath = (x) => x.action?.paths?.[0] || x.action?.dir || (S.home && x.path?.startsWith('~/') ? S.home + x.path.slice(1) : x.path?.startsWith('/') ? x.path : null);
+// detail sheet for anything on the cleanup pages: the full note, what the level means, what cleaning runs
+function openItem(id) {
+  const x = REG.get(id); if (!x) return;
+  const [cls, label, text] = LEVEL_TEXT[levelOf(x)], p = realPath(x), inHome = p && S.home && p.startsWith(S.home + '/');
+  const facts = [['Size', x.bytes ? sz(x) : ''], ['Where', x.path], ['Last changed', x.lastUsed != null ? `${x.lastUsed} days ago` : ''], ['Group', x.group], ['Cleaning', doesOf(x.action)]]
+    .filter(([, v]) => v);
+  $('#inspect-body').innerHTML = `
+    <div class="ins-head"><span class="emo big">${EMO[x.group] || '📁'}</span><div><h2 id="inspect-title">${esc(x.name)}</h2></div></div>
+    ${x.note ? `<p class="ins-desc">${esc(x.note)}</p>` : ''}
+    <div class="safety ${cls}"><b>${label}</b><p>${text}</p></div>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${x.cmd ? `<pre class="mono ins-cmd">${esc(x.cmd)}</pre>` : ''}
+    <div class="ins-actions">
+      ${x.action ? `<button class="btn ${levelOf(x) === 'permanent' ? 'ghost danger' : 'yellow'}" data-clean-list="${esc(x.id)}">Clean${x.bytes && x.frees !== 'unknown' ? ' ' + fmt(x.bytes) : ''}…</button>` : ''}
+      ${p ? (APP ? (inHome ? `<button class="btn ghost" data-run="${esc(JSON.stringify({ kind: 'reveal', path: p }))}">Show in Finder</button>` : '') : `<button class="btn ghost" data-cmd="${esc('open -R ' + shq(p))}">Copy “show in Finder”</button>`) : ''}
+      ${x.cmd ? `<button class="btn ghost" data-cmd="${esc(x.cmd)}">Copy command</button>` : ''}
+    </div>`;
+  translate($('#inspect'));
+  $('#inspect').showModal();
+}
 // where an item lives, for search results found on other pages
 const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : procs.includes(x) || leftovers.includes(x) ? 'processes' : systemItems.includes(x) ? 'system'
   : x.group === 'Docker' ? 'caches/docker' : whereIs(x);
@@ -881,6 +914,8 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-href]');
   if (go && !e.target.closest('a,button,input')) { location.hash = go.dataset.href; return; }
+  const op = e.target.closest('[data-open]');
+  if (op && !e.target.closest('a,button,input,label')) return openItem(op.dataset.open);
   const pop = e.target.closest('[data-pop]');
   document.querySelectorAll('.pop-menu').forEach((m) => { if (!pop || m !== pop.nextElementSibling) { m.hidden = true; m.previousElementSibling.setAttribute('aria-expanded', 'false'); } });
   if (pop) { const m = pop.nextElementSibling; m.hidden = !m.hidden; pop.setAttribute('aria-expanded', String(!m.hidden)); return; }
@@ -899,7 +934,7 @@ document.addEventListener('click', (e) => {
   const cc = e.target.closest('[data-clean-card]');
   if (cc) return cleanIds([...cc.closest('.card').querySelectorAll('.tick[data-id]:checked')].map((t) => t.dataset.id));
   const cl = e.target.closest('[data-clean-list]');
-  if (cl) return cleanIds(cl.dataset.cleanList.split('|').filter(Boolean));
+  if (cl) { if ($('#inspect').open) $('#inspect').close(); return cleanIds(cl.dataset.cleanList.split('|').filter(Boolean)); } // from a detail sheet: the plan replaces it
   const runBtn = e.target.closest('[data-run]');
   if (runBtn && APP) {
     runBtn.disabled = true; runBtn.textContent = '…';
@@ -1110,7 +1145,8 @@ findMenu.addEventListener('click', (e) => {
   if ((location.hash.slice(1) || 'home') === h) render(); else location.hash = h;
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !findMenu.hidden) { setFind(false); findBtn.focus(); }
-  if (e.key === 'Enter' && e.target.dataset?.href) location.hash = e.target.dataset.href; });
+  if (e.key === 'Enter' && e.target.dataset?.href) location.hash = e.target.dataset.href;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.open) { e.preventDefault(); openItem(e.target.dataset.open); } });
 document.addEventListener('click', (e) => { if (!findMenu.hidden && !e.target.closest('.search')) setFind(false); });
 
 // Brandmark: Sweepy "Mochi", one flat character used everywhere (see BRAND.md). 200-unit grid.

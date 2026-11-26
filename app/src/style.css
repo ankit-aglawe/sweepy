@@ -370,6 +370,10 @@ dialog.sheet[open]{animation:slide .22s ease}
 .facts dd{margin:0;word-break:break-word;font-weight:500}
 .ins-actions{display:flex;flex-direction:column;gap:10px}
 .ins-actions .btn{width:100%}
+.ins-cmd{background:var(--soft);color:var(--ink-2);border-radius:12px;padding:10px 12px;margin:0 0 18px;white-space:pre-wrap;word-break:break-all;font-size:12px}
+.ins-head .emo.big{width:48px;height:48px;font-size:24px;border-radius:14px;flex:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:-6px 2px 16px;font-size:12px;color:var(--muted)}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
 .btn.danger{border-color:#e2483d;color:#e2483d}
 .btn.done{background:#e3f6e9;border-color:#1d9a56;color:#1d9a56}
 
