@@ -112,6 +112,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
   "clean clean clean clean run run run run space space space space"}
 .a-hero{grid-area:hero}.a-side{grid-area:side}.a-stats{grid-area:stats}.a-clean{grid-area:clean}.a-run{grid-area:run}.a-kit{grid-area:kit}.a-space{grid-area:space}
 .dash>*{min-width:0}
+.dash>.a-hero,.dash>.a-stats{min-height:min-content} /* overflow:hidden would let the grid squeeze them to a strip */
 .dash .card{display:flex;flex-direction:column}
 .fill{flex:1 1 0;min-height:160px;height:0;overflow:hidden;-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
 .see-all{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;margin-top:10px;border-radius:9999px;background:var(--soft);font-size:13px;font-weight:600;flex:none}
@@ -583,6 +584,7 @@ pre{background:#14131f;color:#d9d6ff;border-radius:14px;padding:14px;font-size:1
 
 /* layout follows the content width (a container query), so it reflows when the sidebar opens or closes */
 @container (max-width:1040px){
+  html.in-app #view>.dash{flex:none} /* stacked layout: let it scroll instead of squeezing cards into the window height */
   .dash{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-areas:
     "hero hero hero hero hero hero"
     "stats stats stats stats stats stats"

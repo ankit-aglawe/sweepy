@@ -88,7 +88,7 @@ const saveSizeCache = () => { if (FIXTURE) return; try { fs.mkdirSync(path.dirna
 const runLater = (cmd, args, timeout = 8000) => (FIXTURE && cmd === 'memory_pressure') ? Promise.resolve(null)
   : new Promise((done) => execFile(cmd, args, { timeout, encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => done(e && !out ? null : String(out || ''))));
 
-const SCAN_VERSION = 15; // bump when the scan's shape changes (the app and CLI rescan older ones)
+const SCAN_VERSION = 16; // bump when the scan's shape changes (the app and CLI rescan older ones)
 const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : 'mac', scannedAt: new Date().toISOString() };
 
 mark('caches');
@@ -194,11 +194,11 @@ const privacyLater = privacy(); // network lookups run while the rest of the sca
 const cacheDefs = [
   // [id, name, group, path, clean command, level, note]
   ['claude-projects', 'Claude Code chat history', 'Claude', L('.claude/projects'), null, 'caution', 'Old session transcripts. Deleting loses /resume history.'],
-  ['claude-file-history', 'Claude Code file history', 'Claude', L('.claude/file-history'), null, 'safe', 'Undo snapshots of edited files.'],
+  ['claude-file-history', 'Claude Code file history', 'Claude', L('.claude/file-history'), null, 'caution', 'Undo snapshots: how Claude Code rolls back its own edits. Goes to the Trash.'],
   ['claude-todos', 'Claude Code todos', 'Claude', L('.claude/todos'), null, 'safe', 'Leftover task lists.'],
   ['claude-shell', 'Claude Code shell snapshots', 'Claude', L('.claude/shell-snapshots'), null, 'safe', 'Shell state captures.'],
   ['claude-debug', 'Claude Code debug logs', 'Claude', L('.claude/debug'), null, 'safe', 'Debug logs.'],
-  ['claude-plugin-cache', 'Claude plugin cache', 'Claude', L('.claude/plugins/cache'), null, 'caution', 'Downloaded plugins. Re-downloaded on demand.'],
+  // not ~/.claude/plugins/cache: installed plugins run from there (remove plugins on the Plugins page instead)
   ['claude-cli-cache', 'Claude CLI cache', 'Claude', L('Library/Caches/claude-cli-nodejs'), null, 'safe', 'CLI logs and cache.'],
   ['claude-desktop', 'Claude desktop cache', 'Claude', L('Library/Application Support/Claude/Cache'), null, 'safe', 'Desktop app web cache.'],
   ['codex-sessions', 'Codex sessions', 'Codex', L('.codex/sessions'), null, 'caution', 'Codex CLI session logs.'],
@@ -516,14 +516,20 @@ function inspectSkill(dir, name, harness, source) {
   const md = readText(path.join(dir, 'SKILL.md'));
   const files = walk(dir);
   const scripts = files.filter((f) => /\.(sh|bash|zsh|py|js|mjs|cjs|ts|rb|ps1)$/i.test(f));
-  const code = scripts.slice(0, 20).map((f) => readText(f, 100e3)).join('\n');
+  const uncomment = (t) => (t || '').replace(/^\s*(#|\/\/|\*|--\s).*$/gm, ''); // comments may say "sudo" without running it
+  const code = scripts.slice(0, 20).map((f) => uncomment(readText(f, 100e3))).join('\n');
   const RISKY = /rm -rf\s+[~/$]|\bsudo\b|chmod\s+777|\beval\s*\(|curl[^\n|]*\|\s*(ba|z)?sh/i;
   const flags = [];
+  // every warning names the file and line that set it off, so you can judge it yourself
+  const hit = (re, list) => { for (const f of list) { const t = f === md ? md : uncomment(readText(f, 100e3)), m = t && re.exec(t);
+    if (m) return ` (${f === md ? 'SKILL.md' : path.relative(dir, f)}: "${t.slice(t.lastIndexOf('\n', m.index) + 1).split('\n')[0].trim().slice(0, 90)}")`; } return ''; };
+  const NET = /\b(curl|wget)\s+['"-]?\w|fetch\(|requests\.(get|post)|urlopen|https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org|example\.com)/i;
   if (scripts.length) flags.push({ level: 'ok', text: `Comes with ${scripts.length} script file${scripts.length > 1 ? 's' : ''} it can run on your Mac` });
-  if (RISKY.test(code)) flags.push({ level: 'risky', text: 'Its scripts use powerful commands (deleting files, sudo, eval or running downloaded code)' });
-  else if (RISKY.test(md)) flags.push({ level: 'review', text: 'Mentions powerful commands (delete, sudo, eval). Read what it tells the AI to do.' });
-  if (/\bcurl\b|\bwget\b|fetch\(|requests\.(get|post)|urllib|https?:\/\/(?!localhost|127\.0\.0\.1)/i.test(code)) flags.push({ level: 'review', text: 'Its scripts reach the internet' });
-  else if (/\b(curl|wget)\s+\S/.test(md)) flags.push({ level: 'review', text: 'Tells the AI to download things from the internet' });
+  if (RISKY.test(code)) flags.push({ level: 'risky', text: 'Its scripts use powerful commands (deleting files, sudo, eval or running downloaded code)' + hit(RISKY, scripts.slice(0, 20)) });
+  else if (RISKY.test(md)) flags.push({ level: 'review', text: 'Its instructions mention powerful commands (delete, sudo, eval)' + hit(RISKY, [md]) });
+  if (NET.test(code)) flags.push({ level: 'review', text: 'Its scripts reach the internet' + hit(NET, scripts.slice(0, 20)) });
+  // ponytail: instructions that mention curl/wget are normal for most skills (45 of 60 flags were this): a note, not a warning
+  else if (/\b(curl|wget)\s+\S/.test(md)) flags.push({ level: 'ok', text: 'Its instructions download things from the internet' + hit(/\b(curl|wget)\s+\S/, [md]) });
   if (/(api[_-]?key|secret|token)\s*[:=]\s*['"][A-Za-z0-9_\-]{20,}['"]/i.test(md + code)) flags.push({ level: 'risky', text: 'Looks like a secret key is written inside it' });
   const fm = frontmatter(md);
   return { id: 'skill:' + harness + ':' + source + ':' + name, kind: 'skill', name: fm.name || name, harness, source,
@@ -617,6 +623,8 @@ try {
     const body = m[2], get = (k) => (body.match(new RegExp('^' + k + '\\s*=\\s*"([^"]*)"', 'm')) || [])[1];
     const args = (body.match(/^args\s*=\s*\[([^\]]*)\]/m) || [])[1];
     const env = (body.match(/^env\s*=\s*\{([^}]*)\}/m) || [])[1];
+    if (m[1].endsWith('.env')) { const p = servers[m[1].slice(0, -4)]; if (p) for (const x of body.matchAll(/^"?(\w+)"?\s*=\s*"([^"]*)"/gm)) p.env[x[1]] = x[2]; continue; } // [mcp_servers.<name>.env]
+    if (m[1].includes('.')) continue; // other sub-tables of a server are settings, not servers
     servers[m[1]] = { command: get('command'), url: get('url'), args: args ? [...args.matchAll(/"([^"]*)"/g)].map((x) => x[1]) : [],
       env: env ? Object.fromEntries([...env.matchAll(/"?(\w+)"?\s*=\s*"([^"]*)"/g)].map((x) => [x[1], x[2]])) : {} };
   }

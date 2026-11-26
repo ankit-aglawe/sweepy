@@ -41,7 +41,7 @@ if (LINUX) {
   for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = (t, ...a) => w(words(t), ...a); }
   const log = console.log; console.log = (...a) => log(...a.map(words));
 }
-const SCAN_V = 15; // keep in step with SCAN_VERSION in scan.mjs
+const SCAN_V = 16; // keep in step with SCAN_VERSION in scan.mjs
 
 // ---------- scan: the app's recent scan if there is one (under 10 minutes old), else a fresh one ----------
 let cache = null;
@@ -67,7 +67,8 @@ const does = (a) => !a ? 'nothing automatic: run the command yourself' : Array.i
   : { delete: 'deletes it', trash: 'moves it to the Trash', prune: `deletes files older than ${a.days} days (keeps memory files)`, kill: 'stops the process', startup: 'stops it starting with your Mac', reveal: 'shows it in Finder',
       admin: a.task === 'startup' ? 'stops it starting with your Mac (asks for your Mac password)' : 'cleans a system folder (asks for your Mac password)' }[a.kind]
     || `runs ${[a.bin, ...a.args].join(' ')}`;
-const lvl = (x) => (x.frees === 'unknown' ? 'trim' : x.level === 'caution' ? 'careful' : x.level); // a VM trim frees an unknown amount
+// a VM trim frees an unknown amount; careful items that are dropped/deleted rather than moved to the Trash are "permanent"
+const lvl = (x) => (x.frees === 'unknown' ? 'trim' : x.level === 'caution' ? (['delete', 'prune', 'tool'].includes(x.action?.kind) ? 'permanent' : 'careful') : x.level);
 const item = (x) => ({ id: x.id, name: x.name, group: x.group, size: (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes), level: lvl(x), path: x.path, note: x.note, does: does(x.action), ...(x.lastUsed != null ? { lastChangedDaysAgo: x.lastUsed } : {}) });
 // same rule as the app's Smart Clean: safe, has an action, frees a known amount, and not part of a folder that is itself taken
 const smart = (x, all) => x.level === 'safe' && x.action && x.frees !== 'unknown' && !(x.subsetOf && all.find((p) => p.id === x.subsetOf)?.level === 'safe');
@@ -85,7 +86,7 @@ const allItems = (S) => [...cleanables(S), ...(S.system || []), ...(S.leftovers 
 
 function summary(S) {
   const all = cleanables(S), m = S.memory, d = S.disk;
-  const safe = all.filter((x) => smart(x, all)), whole = all.filter((x) => !x.subsetOf); // a VM trim frees an unknown amount; old logs are inside their folder's size
+  const safe = all.filter((x) => smart(x, all)), whole = all.filter((x) => !x.subsetOf && x.frees !== 'unknown'); // a VM trim frees an unknown amount; old logs are inside their folder's size
   const swapP = m?.swapTotal ? m.swapUsed / m.swapTotal : 0;
   return {
     scannedAt: S.scannedAt,
@@ -196,7 +197,7 @@ const JSON_OUT = flags.has('--json'), refresh = flags.has('--refresh');
 const color = (process.stdout.isTTY || !!process.env.FORCE_COLOR) && !process.env.NO_COLOR && !JSON_OUT;
 const c = (code) => (t) => (color ? `\x1b[${code}m${t}\x1b[0m` : String(t));
 const bold = c(1), dim = c(2), green = c(32), yellow = c(33), red = c(31), purple = c(35);
-const LV = { safe: green, careful: yellow, caution: yellow, trim: purple, risky: red, review: yellow, fine: green, IT: dim, macOS: dim, system: purple, you: dim };
+const LV = { safe: green, careful: yellow, caution: yellow, permanent: red, trim: purple, risky: red, review: yellow, fine: green, IT: dim, macOS: dim, system: purple, you: dim };
 const tilde = (t) => String(t || '').split(os.homedir()).join('~');
 // in a command, ~ must stay outside the quotes to expand: '/home/me/x' -> ~/'x'
 const tildeCmd = (t) => String(t || '').split(`'${os.homedir()}/`).join(`~/'`);
@@ -207,7 +208,7 @@ const recall = () => { try { return JSON.parse(fs.readFileSync(LAST, 'utf8')); }
 const out = (data, text) => console.log(JSON_OUT ? JSON.stringify(data, null, 2) : text(data));
 const rows = (list) => { if (!list.length) return dim('  (nothing)'); remember(list.map((x) => x.id));
   const sized = list.some((x) => x.size || x.memory);
-  return list.map((x, i) => `${dim(String(i + 1).padStart(4))}  ${sized ? (x.size || x.memory || '').padStart(15) + '  ' : ''}${(LV[x.level] || dim)((x.level || '').padEnd(8))} ${tilde(x.name)}`).join('\n'); };
+  return list.map((x, i) => `${dim(String(i + 1).padStart(4))}  ${sized ? (x.size || x.memory || '').padStart(15) + '  ' : ''}${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}`).join('\n'); };
 const age = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 const fail = (msg) => { console.error(red('✗ ') + msg); process.exitCode = 1; };
 const usage = () => console.log(HELP + `\nAdd to Claude Code:  claude mcp add sweepy -- ${COMPILED ? JSON.stringify(process.execPath) : 'node ' + JSON.stringify(path.join(here, 'sweepy.mjs'))} mcp`);
@@ -241,7 +242,7 @@ else if (cmd === 'audit') out(audit(scan()), (l) => { if (!l.length) return gree
 else if (cmd === 'plan') {
   if (!rest.length) fail('Which items? e.g. sweepy plan 1 3, sweepy plan npm, or an id from sweepy list');
   else out(plan(scan(), rest, recall()), (p) => [
-    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(8))} ${tilde(x.name)}\n${' '.repeat(28)}${dim(x.does)}\n${' '.repeat(28)}${dim('$ ' + tildeCmd(x.command))}`),
+    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}\n${' '.repeat(29)}${dim(x.does)}\n${' '.repeat(29)}${dim('$ ' + tildeCmd(x.command))}`),
     p.items.length ? `\n  ${bold('Frees')} ${green(p.total)}` : '',
     p.notFound.length ? red(`  Not found: ${p.notFound.join(', ')}`) : '',
     ...(p.ambiguous || []).map((a) => yellow(`  "${a.ref}" matches several: ${a.matches.join(', ')}… use a number or an id`)),
@@ -276,7 +277,7 @@ function picker(items, title = 'Pick what to clean', pre = (x) => smart(x, items
   const draw = () => {
     if (at < top) top = at; if (at >= top + h()) top = at - h() + 1;
     const lines = items.slice(top, top + h()).map((x, k) => { const i = top + k, on = sel.has(x.id);
-      return `${i === at ? purple('›') : ' '} ${on ? green('◉') : dim('○')} ${(x.frees === 'unknown' ? 'up to ' + fmt(x.bytes) : x.bytes ? fmt(x.bytes) : '').padStart(15)}  ${(LV[lvl(x)] || dim)(String(lvl(x) || '').padEnd(8))} ${tilde(x.name).slice(0, (process.stdout.columns || 100) - 34)}`; });
+      return `${i === at ? purple('›') : ' '} ${on ? green('◉') : dim('○')} ${(x.frees === 'unknown' ? 'up to ' + fmt(x.bytes) : x.bytes ? fmt(x.bytes) : '').padStart(15)}  ${(LV[lvl(x)] || dim)(String(lvl(x) || '').padEnd(9))} ${tilde(x.name).slice(0, (process.stdout.columns || 100) - 35)}`; });
     process.stdout.write('\x1b[H\x1b[2J' + `${bold(title)}  ${dim(`${sel.size} selected · frees ${total()}`)}\n${dim('↑↓ move · space select · a all suggested · n none · enter continue · q quit')}\n\n` + lines.join('\n')
       + (items.length > h() ? dim(`\n\n  ${top + 1}-${Math.min(top + h(), items.length)} of ${items.length}`) : ''));
   };
@@ -321,7 +322,7 @@ async function act(kind, refs) {
   if (!chosen.length) return console.log(dim('Nothing selected. Nothing changed.'));
   const frees = chosen.filter((x) => x.frees !== 'unknown' && kind === 'clean').reduce((t, x) => t + (x.bytes || 0), 0);
   console.log(bold(`\nAbout to ${F.verb} ${chosen.length} item${chosen.length > 1 ? 's' : ''}${kind === 'clean' ? ` · frees ${fmt(frees)}` : ''}`));
-  chosen.forEach((x) => console.log(`  ${(LV[lvl(x)] || dim)(String(lvl(x) || '').padEnd(8))} ${tilde(x.name)}  ${dim(does(x.action))}`));
+  chosen.forEach((x) => console.log(`  ${(LV[lvl(x)] || dim)(String(lvl(x) || '').padEnd(9))} ${tilde(x.name)}  ${dim(does(x.action))}`));
   if (chosen.some((x) => lvl(x) === 'careful' && ['delete', 'trash'].includes(x.action?.kind))) console.log(yellow('  Careful items go to your Trash, so you can put them back.'));
   if (chosen.some((x) => x.action?.kind === 'admin')) console.log(dim('  System items ask for your Mac password once, in macOS’s own window.'));
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });

@@ -124,6 +124,13 @@ const whereIs = (it) => it.id.startsWith('docker-') ? 'caches/docker' : caches.i
 const cleanables = [...caches, ...macJunk, ...hiddenSpace.filter((x) => x.action && x.frees !== 'unknown'), ...projects, ...vitest, ...['docker-prune', 'docker-volumes'].filter((k) => REG.has(k)).map((k) => REG.get(k))].filter((x) => x.bytes > 0).sort((a, b) => b.bytes - a.bytes);
 // what Smart Clean takes: safe, has an action, and not a part of a folder that is itself taken (old logs inside their folder)
 const smartSafe = (x) => x.level === 'safe' && x.action && !(x.subsetOf && REG.get(x.subsetOf)?.level === 'safe');
+// careful AND gone for good (dropped, deleted, pruned): never picked by a bulk Select all, tagged Permanent
+const perm = (x) => !!x && x.level === 'caution' && ['delete', 'prune', 'tool'].includes(x.action?.kind);
+const levelTag = (x) => perm(x) ? '<span class="tag red" title="Deleted for good: it does not go to the Trash">Permanent</span>'
+  : x.level === 'caution' ? '<span class="tag warn" title="Holds things you may want. Goes to the Trash, so you can put it back">Careful</span>' : '';
+const known = (x) => (x?.frees === 'unknown' ? 0 : x?.bytes || 0); // what a clean surely frees
+const sz = (x) => (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes); // a VM trim gives back an unknown part of it
+const bulkTicks = (root) => [...root.querySelectorAll('.tick[data-id]')].filter((t) => !perm(REG.get(t.dataset.id)));
 const safeTotal = cleanables.filter(smartSafe).reduce((a, x) => a + x.bytes, 0);
 const allTotal = cleanables.filter((x) => !x.subsetOf).reduce((a, x) => a + x.bytes, 0); // old-log items are inside their folder's size
 const ALERT_IC = { // Lucide: triangle-alert, activity, key-round
@@ -267,7 +274,7 @@ function groupedPage(list, what, opts = {}) {
   const cards = groups.map(([g, l]) => listCard(
     `${g} <small>${fmt(sum(l.filter((c) => !c.subsetOf)))}</small>`,
     l.sort((a, b) => b.bytes - a.bytes).slice(0, lim).map((c) => row(c, { check: !!c.action, sub: c.note ? `${c.path} — ${c.note}` : c.path,
-      right: `${c.action?.kind === 'admin' ? '<span class="tag purple">🔒 Password</span>' : ''}${c.lastUsed != null ? `<span class="tag">${c.lastUsed}d ago</span>` : ''}${c.level === 'caution' ? '<span class="tag warn">Careful</span>' : ''}<span class="size">${fmt(c.bytes)}</span>${c.action || !c.cmd ? '' : `<button class="copy" data-cmd="${esc(c.cmd)}">Copy command</button>`}` })).join(''),
+      right: `${c.action?.kind === 'admin' ? '<span class="tag purple">🔒 Password</span>' : ''}${c.lastUsed != null ? `<span class="tag">${c.lastUsed}d ago</span>` : ''}${levelTag(c)}<span class="size">${sz(c)}</span>${c.action || !c.cmd ? '' : `<button class="copy" data-cmd="${esc(c.cmd)}">Copy command</button>`}` })).join(''),
     { icon: EMO[g] || '📁', act: opts.compact === false ? 'Clean' : null, foot: l.length > lim && opts.more ? `<a class="card-link" href="${opts.more(g)}">Show all ${l.length} ${svg('arrow', 13)}</a>` : '' }));
   const heights = groups.map(([, l]) => Math.min(l.length, lim) + (opts.compact === false ? 3 : 2));
   const at = opts.extraAt ?? cards.length;
@@ -276,9 +283,9 @@ function groupedPage(list, what, opts = {}) {
   // two columns, each card goes to the shorter one (so both columns start at the same height)
   const cols = [[], []], h = [0, 0];
   cards.forEach((c, i) => { const k = h[0] <= h[1] ? 0 : 1; cols[k].push(c); h[k] += heights[i]; });
-  const n = groups.reduce((t, [, l]) => t + l.slice(0, lim).filter((c) => c.action).length, 0); // rows shown on this page (the All tab shows the top few per card)
+  const n = groups.reduce((t, [, l]) => t + l.slice(0, lim).filter((c) => c.action && !perm(c)).length, 0); // rows shown on this page (the All tab shows the top few per card)
   const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span><button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
-  const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action), safe = sum(safeL);
+  const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action && c.frees !== 'unknown'), safe = sum(safeL);
   return `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(tot), what)}${stat('green', fmt(safe), 'safe to clean')}${stat('pink', fmt(tot - safe), 'needs a look first')}<button class="stat tile blue tile-btn" data-clean-list="${esc(safeL.map((c) => c.id).join('|'))}" ${safe ? '' : 'disabled'}><b>🧹 Clean safe</b><small>${fmt(safe)} in one click</small></button></div>
     ${bar}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
 }
@@ -797,7 +804,7 @@ function openClean(which) {
 function renderPlan() {
   const by = {};
   plan.forEach((i) => (by[i.group || 'Other'] ||= []).push(i));
-  const sum = (l) => l.reduce((a, i) => a + (i.bytes || 0), 0);
+  const sum = (l) => l.reduce((a, i) => a + (i.frees === 'unknown' ? 0 : i.bytes || 0), 0); // a VM trim frees an unknown amount
   const chosen = plan.filter((i) => planSel.has(i.id)), tot = sum(chosen);
   $('#dlg-size').textContent = tot ? fmt(tot) : chosen.length ? `${chosen.length} items` : '';
   // categories Smart Clean picks from come first, then the ones that need a look; biggest first in each.
@@ -807,9 +814,9 @@ function renderPlan() {
     const n = l.filter((i) => planSel.has(i.id)).length;
     return `<li class="plan-g"><details><summary>
         <input type="checkbox" class="tick" data-pg="${esc(g)}" ${n === l.length ? 'checked' : ''} aria-label="Select all ${esc(g)}">
-        <span class="emo">${EMO[g] || '⚙️'}</span><span class="main"><b>${esc(g)}</b><small>${n} of ${l.length} selected${l.some((i) => i.level === 'caution') ? ' · some need a look' : ''}</small></span>
-        <span class="size">${fmt(sum(l))}</span><span class="chev">›</span></summary>
-      <ul>${l.map((i) => `<li><label><input type="checkbox" class="tick" data-pi="${esc(i.id)}" ${planSel.has(i.id) ? 'checked' : ''}> <span>${esc(i.name)}${i.level === 'caution' ? ' <span class="tag warn">Careful</span>' : ''}</span></label><b>${i.bytes ? fmt(i.bytes) : ''}</b></li>`).join('')}</ul></details></li>`;
+        <span class="emo">${EMO[g] || '⚙️'}</span><span class="main"><b>${esc(g)}</b><small>${n} of ${l.length} selected${l.some(perm) ? ' · some are permanent' : l.some((i) => i.level === 'caution') ? ' · some need a look' : ''}</small></span>
+        <span class="size">${((on) => sum(on) || !on.some((i) => i.frees === 'unknown') ? fmt(sum(on)) : 'up to ' + fmt(on.reduce((t, i) => t + i.bytes, 0)))(l.filter((i) => planSel.has(i.id)))}${n && n < l.length ? `<small class="muted"> of ${fmt(sum(l))}</small>` : ''}</span><span class="chev">›</span></summary>
+      <ul>${l.map((i) => `<li><label><input type="checkbox" class="tick" data-pi="${esc(i.id)}" ${planSel.has(i.id) ? 'checked' : ''}> <span>${esc(i.name)} ${levelTag(i)}</span></label><b>${i.bytes ? sz(i) : ''}</b></li>`).join('')}</ul></details></li>`;
   }).join('') || '<li>Nothing to clean</li>';
   // keep the "some" state visible on category boxes
   $('#dlg-list').querySelectorAll('[data-pg]').forEach((cb) => { const l = by[cb.dataset.pg], n = l.filter((i) => planSel.has(i.id)).length; cb.indeterminate = n > 0 && n < l.length; });
@@ -821,7 +828,7 @@ function renderPlan() {
   $('#run-now').disabled = !chosen.length;
   $('#run-now').textContent = tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
-  $('#dlg-note').textContent = (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? 'Safe items are ticked for you. Open a category to see each item; ones marked Careful hold data you may want, so they go to the Trash instead of being deleted.'
+  $('#dlg-note').textContent = (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? 'Safe items are ticked for you. Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
     : "Safe items are ticked for you. A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
 }
 $('#dlg-list').addEventListener('change', (e) => {
@@ -857,14 +864,14 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll('.pop-menu').forEach((m) => { if (!pop || m !== pop.nextElementSibling) { m.hidden = true; m.previousElementSibling.setAttribute('aria-expanded', 'false'); } });
   if (pop) { const m = pop.nextElementSibling; m.hidden = !m.hidden; pop.setAttribute('aria-expanded', String(!m.hidden)); return; }
   if (e.target.closest('[data-selall-page]')) {
-    const ticks = [...document.querySelectorAll('#view .tick[data-id]')], all = ticks.every((t) => t.checked);
+    const ticks = bulkTicks($('#view')), all = ticks.every((t) => t.checked);
     ticks.forEach((t) => { t.checked = !all; all ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); });
     return syncCards();
   }
   if (e.target.closest('[data-clean-page]')) return cleanIds([...new Set([...document.querySelectorAll('#view .tick[data-id]:checked')].map((t) => t.dataset.id))]);
   const sa = e.target.closest('[data-selall]');
   if (sa) {
-    const ticks = [...sa.closest('.card').querySelectorAll('.tick[data-id]')], all = ticks.every((t) => t.checked);
+    const ticks = bulkTicks(sa.closest('.card')), all = ticks.every((t) => t.checked);
     ticks.forEach((t) => { t.checked = !all; all ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); });
     return syncCards();
   }
@@ -944,19 +951,21 @@ function cleanIds(ids) {
 function syncCards() {
   document.querySelectorAll('#view [data-clean-card]').forEach((btn) => {
     const c = btn.closest('.card'), ticks = [...c.querySelectorAll('.tick[data-id]')], on = ticks.filter((t) => t.checked);
-    const bytes = on.reduce((a, t) => a + (REG.get(t.dataset.id)?.bytes || 0), 0), act = btn.dataset.act;
+    const bytes = on.reduce((a, t) => a + known(REG.get(t.dataset.id)), 0), act = btn.dataset.act;
     btn.disabled = !on.length;
     btn.textContent = on.length ? `${act} ${on.length}${bytes ? ' · ' + fmt(bytes) : ''}` : `Select items to ${act.toLowerCase()}`;
     const sa = c.querySelector('[data-selall]');
-    if (sa) sa.textContent = ticks.length && on.length === ticks.length ? 'Unselect all' : 'Select all';
+    const bulk = bulkTicks(c);
+    if (sa) sa.textContent = bulk.length && bulk.every((t) => t.checked) ? 'Unselect all' : 'Select all';
   });
   const pb = $('#view [data-clean-page]');
   if (pb) {
     const ticks = [...document.querySelectorAll('#view .tick[data-id]')], on = ticks.filter((t) => t.checked);
-    const bytes = on.reduce((a, t) => a + (REG.get(t.dataset.id)?.bytes || 0), 0);
+    const bytes = on.reduce((a, t) => a + known(REG.get(t.dataset.id)), 0);
     pb.disabled = !on.length; pb.textContent = on.length ? `Clean ${on.length} · ${fmt(bytes)}` : 'Select items to clean';
     $('#view .sel-page').textContent = on.length;
-    $('#view [data-selall-page]').textContent = on.length === ticks.length ? 'Unselect all' : `Select all ${ticks.length}`;
+    const bulk = bulkTicks($('#view'));
+    $('#view [data-selall-page]').textContent = bulk.length && bulk.every((t) => t.checked) ? 'Unselect all' : `Select all ${bulk.length}`;
   }
 }
 $('#rescan').innerHTML = svg('refresh', 16);
