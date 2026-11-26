@@ -30,7 +30,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (b) => {
   if (!b) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
-  while (b >= 1024 && i < 4) { b /= 1024; i++; }
+  while (b >= 1000 && i < 4) { b /= 1000; i++; } // decimal, like Finder and Docker
   return (b >= 100 || i === 0 ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i];
 };
 const parseSize = (s) => {
@@ -82,7 +82,7 @@ const hiddenSpace = (S.hidden || []).map(reg);
 const systemItems = (S.system || []).map(reg); // admin-only folders; never part of Smart Clean // databases, VM disks, AI sandboxes, worktrees, unknown caches
 const leftovers = (S.leftovers || []).map((l) => reg({ ...l, bytes: 0, path: `${l.count} processes · ${fmt(l.rss)} memory` }));
 const PROJECT_GROUP = { node_modules: 'Node Modules', '.venv': 'Python Venvs', '.next': 'Next.js Builds', target: 'Rust Builds', '.turbo': 'Turbo Caches' };
-const projects = S.projects.map((p) => reg({ ...p, name: p.project, group: PROJECT_GROUP[p.kind] || 'Projects', lastUsed: p.mtime ? Math.floor((Date.now() - p.mtime) / 864e5) : null }));
+const projects = S.projects.map((p) => reg({ ...p, name: p.folder && p.folder !== p.kind ? `${p.project} · ${p.folder}` : p.project, group: PROJECT_GROUP[p.kind] || 'Projects', lastUsed: p.mtime ? Math.floor((Date.now() - p.mtime) / 864e5) : null }));
 const vitest = S.vitest.map((v) => reg({ ...v, name: `${v.project} · Vitest cache`, group: 'Testing', level: 'safe' }));
 const D = S.docker;
 // why Docker shows no data: busy (running but not answering) or stopped, named after the engine actually installed
@@ -99,7 +99,7 @@ const buildReclaim = parseSize(D.df.find((r) => /Build Cache/i.test(r.Type))?.Re
 if (buildReclaim) reg({ id: 'docker-prune', name: 'Docker build cache', group: 'Docker', bytes: buildReclaim, cmd: quick('builder').cmd, action: quick('builder').action, level: 'safe', note: 'Layers Docker keeps to speed up builds. Rebuilt on the next build.' });
 if (volReclaim) reg({ id: 'docker-volumes', name: 'Unnamed Docker volumes no container uses', group: 'Docker', bytes: volReclaim, cmd: quick('volumes').cmd, action: quick('volumes').action, level: 'caution', note: 'Data left by deleted containers. Named volumes (databases you set up) are kept: remove those one by one on the Docker page.' });
 D.containers.forEach((c) => reg({ ...c, bytes: parseSize(c.size), group: 'Docker', level: 'caution' }));
-D.images.forEach((i) => reg({ ...i, bytes: parseSize(i.size), group: 'Docker', level: 'caution' }));
+D.images.forEach((i) => reg({ ...i, bytes: i.unique ?? parseSize(i.size), group: 'Docker', level: 'caution' }));
 D.volumes.forEach((v) => reg({ ...v, bytes: v.bytes || 0, group: 'Docker', level: 'caution' }));
 (S.ai.ollama || []).forEach((m) => reg({ ...m, bytes: parseSize(m.size), group: 'Models', level: 'caution' }));
 // "node /opt/homebrew/bin/rea mcp" -> "rea"; app bundles -> their binary name
@@ -118,7 +118,7 @@ const procs = S.processes.map((p) => {
 });
 // dev tools first, big apps (one app = many helper processes) after
 const APPS = ['Claude', 'Cursor', 'Docker', 'Codex'];
-procs.sort((a, b) => APPS.includes(a.kind) - APPS.includes(b.kind) || b.rss - a.rss);
+procs.sort((a, b) => b.rss - a.rss); // what uses the most memory first
 // the page (and tab) where an item can be cleaned; Home links there instead of deleting itself
 const whereIs = (it) => it.id.startsWith('docker-') ? 'caches/docker' : caches.includes(it) || vitest.includes(it) ? `caches/${slug(it.group)}`
   : macJunk.includes(it) ? `mac/${slug(it.group)}` : hiddenSpace.includes(it) ? `hidden/${slug(it.group)}` : projects.includes(it) ? `projects/${slug(it.group)}` : 'caches';
@@ -139,6 +139,7 @@ const ALERT_IC = { // Lucide: triangle-alert, activity, key-round
   warn: svg('warn', 20), pulse: svg('processes', 20), key: svg('key', 20) };
 const AI_GROUPS = ['Claude', 'Codex', 'Gemini', 'Models', 'Kimi', 'OpenCode', 'Cline', 'Continue', 'Goose', 'Aider', 'Chat Apps'];
 const mcpDupes = (() => { const c = {}; S.ai.mcp.forEach((m) => (c[m.name] = (c[m.name] || 0) + 1)); return c; })();
+const FORGOT = '<span class="tag red" title="Running for over a day and not part of an open chat or app">Forgotten?</span>';
 const forgotten = procs.filter((p) => p.secs > 86400 && !p.chat && !['Docker', 'Cursor', 'Claude', 'Ollama', 'LM Studio'].includes(p.kind)); // a helper whose chat is still open is in use
 
 // ---------- pieces ----------
@@ -180,7 +181,7 @@ function home() {
   const days = Object.keys(PF).filter((k) => k === 'All' || procs.some(PF[k])).map((k) => `<button class="day${k === procFilter ? ' on' : ''}" data-pf="${k}">${procs.filter(PF[k]).length}<small>${k}</small></button>`).join('');
   const timeline = runList.length ? `<ul class="timeline">${runList.slice(0, 12).map((p) => `<li class="go" data-href="#processes" role="link" tabindex="0"><span class="dot"></span><div>
       <div class="t">PID ${p.pid} · up ${ago(p.secs)}</div><div class="n" title="${esc(p.full)}">${esc(p.name)}</div>
-      ${memTag(p.rss)} <span class="tag">⏱ ${ago(p.secs)}</span>${p.secs > 86400 && forgotten.includes(p) ? ' <span class="tag red">Forgotten?</span>' : ''}</div></li>`).join('')}</ul>` : empty('😴', 'Nothing running here');
+      ${memTag(p.rss)} <span class="tag">⏱ ${ago(p.secs)}</span>${p.secs > 86400 && forgotten.includes(p) ? ' ' + FORGOT : ''}</div></li>`).join('')}</ul>` : empty('😴', 'Nothing running here');
 
   const aiCache = caches.filter((c) => AI_GROUPS.includes(c.group)).reduce((a, c) => a + c.bytes, 0);
   const runningC = D.containers.filter((c) => c.state === 'running').length;
@@ -205,7 +206,7 @@ function home() {
   // 2. the four numbers people ask about
   const stats = `<div class="a-stats tiles4">
     ${D.installed ? `<a class="tile blue" href="#docker"><h4>Docker</h4><svg class="wave" viewBox="0 0 200 80" preserveAspectRatio="none"><path d="M0 20C40 0 60 40 100 22s70-10 100 6v52H0z" style="fill:var(--wave)" stroke="none"/></svg>
-      <div class="v">${D.running ? runningC + ' running' : D.state === 'busy' ? 'Busy' : 'Off'}<small>${D.running ? D.containers.length + ' containers · ' + fmt(dfSize) : dockerOff()}</small></div></a>`
+      <div class="v">${D.running ? runningC + ' running' : D.state === 'busy' ? 'Busy' : 'Off'}<small>${D.running ? D.containers.length + ' containers · ' + fmt(dfSize) + ' in Docker' : dockerOff()}</small></div></a>`
     : `<a class="tile blue" href="#processes/ports"><h4>Open ports</h4><div class="v">${S.ports.length}<small>apps listening for connections</small></div></a>`}
     <a class="tile green" href="#processes"><h4>Dev tools running</h4><svg class="pulse" viewBox="0 0 160 34"><path d="M0 18h40l6-12 8 24 6-18 5 6h25l6-14 8 22 5-8h51"/></svg><div class="v">${devProcs}<small>${forgotten.length ? forgotten.length + ' up over a day' : procs.length + ' processes in all'}</small></div></a>
     <a class="tile pink" href="#caches"><h4>AI caches</h4>${gauge(allTotal ? (aiCache / allTotal) * 100 : 0, '#ff5b6e', '#ffa3ae')}<div class="v">${fmt(aiCache)}<small>models + chat history</small></div></a>
@@ -213,14 +214,14 @@ function home() {
 
   const top = cleanables.filter((c) => bigFilter === 'all' || c.level === bigFilter).slice(0, 7);
   // view only: each row opens the tab where it can be cleaned (with its notes and the rest of its group)
-  const cleanList = top.length ? `<ul class="list">${top.map((it) => row(it, { check: false, href: '#' + whereIs(it), sub: it.group + (it.level === 'safe' ? ' · ✦ Safe' : ' · Careful'), right: `<span class="size">${fmt(it.bytes)}</span><span class="chev">›</span>` })).join('')}</ul>` : empty('✨', 'Nothing big to clean');
+  const cleanList = top.length ? `<ul class="list">${top.map((it) => row(it, { check: false, href: '#' + whereIs(it), sub: `${it.group} · ${LEVEL_TEXT[levelOf(it)][1]}`, right: `<span class="size">${fmt(it.bytes)}</span><span class="chev">›</span>` })).join('')}</ul>` : empty('✨', 'Nothing big to clean');
 
   const k = S.ai, mx = Math.max(k.skills.length, k.mcp.length, k.plugins.length, 1);
   const ringEl = (label, n, c) => `<div class="ring-wrap"><div class="ring" style="--p:${(n / mx) * 100};--c:${c}"><div><span>${label}</span><b>${n}</b></div></div></div>`;
   const dupeN = Object.values(mcpDupes).filter((n) => n > 1).length;
   const issues = AI_ALL.filter((x) => x.level !== 'ok').length;
   const toolkit = `<div class="rings">${ringEl('Skills', k.skills.length, '#8bd45b')}${ringEl('MCP', k.mcp.length, '#ffa24d')}${ringEl('Plugins', k.plugins.length, '#9b84ff')}</div>
-    <p class="note">${issues ? `<a class="tag orange" href="#skills">⚠ ${issues} need a safety look</a> ` : '<span class="tag green">✓ No safety problems</span> '}${dupeN ? `<span class="tag">${dupeN} MCP set up twice</span>` : ''}</p>
+    <p class="note">${issues ? `<a class="tag orange" href="#skills">⚠ ${issues} add-ons need a look</a> ` : '<span class="tag green">✓ No safety problems</span> '}${dupeN ? `<span class="tag">${dupeN} MCP set up twice</span>` : ''}</p>
     <p class="installed push" title="${esc(k.clis.join(', '))}">${k.clis.length ? `Installed: <b>${k.clis.map(esc).join(', ')}</b>` : 'No AI apps found'}</p>`;
 
   // Space by Type: one split bar + a list, counting only what Sweepy found to clean (so it adds up with the hero)
@@ -242,7 +243,7 @@ function home() {
   const TINT = { Claude: 'claude', Codex: 'ink', 'Chat Apps': 'ink', Docker: 'blue', 'VM Disks': 'blue', Models: 'yellow', 'Local Databases': 'teal', Packages: 'green', Build: 'green', Testing: 'green', 'Node Modules': 'green', 'Python Venvs': 'green', 'Rust Builds': 'green' };
   const side = big ? `<aside class="card side a-side"><div class="hero-img t-${TINT[big.group] || 'purple'}"><span class="hero-chip">${EMO[big.group] || ''} ${esc(big.group)}</span><span class="big-size">${fmt(big.bytes).replace(' ', '<small>')}</small></span><span class="hero-share">${Math.round((big.bytes / (allTotal || 1)) * 100)}% of everything found</span></div>
       <h2>${esc(big.name)}</h2><p>${esc(big.note || big.path || '')}</p>
-      <div class="chips"><span class="tag green">${esc(big.group)}</span><span class="tag">◉ ${fmt(big.bytes)}</span>${lvl(big.level)}</div>
+      <div class="chips"><span class="tag green">${esc(big.group)}</span><span class="tag">◉ ${fmt(big.bytes)}</span>${levelTag(big) || lvl(big.level)}</div>
       <a class="btn ghost" href="#${whereIs(big)}">Open in ${esc(big.group)} ${svg('arrow', 13)}</a></aside>`
     : `<aside class="card side a-side"><div class="hero-img"><span class="big-size">0<small>GB</small></span></div><h2>All tidy!</h2><p>Nothing big found.</p></aside>`;
 
@@ -250,7 +251,7 @@ function home() {
     clean: card('Biggest Items', `<div class="fill">${cleanList}</div>`, { cls: 'a-clean list-card', icon: '🧺', end: `${bigMenu()}<a class="arrow" href="#caches" aria-label="Open Dev Space">${svg('arrow')}</a>` }),
     run: card('Running Now', `<div class="days">${days}</div><div class="fill">${timeline}</div>`, { cls: 'a-run', icon: svg('processes'), end: `<a class="arrow" href="#processes" aria-label="Open running processes">${svg('arrow')}</a>` }),
     kit: card('AI Toolkit', toolkit, { cls: 'a-kit', icon: svg('ai'), end: `<a class="arrow" href="#skills" aria-label="Open AI tools">${svg('arrow')}</a>` }),
-    space: card('Space by Type', bars, { cls: 'a-space', icon: svg('projects') }) };
+    space: card(`Space by Type <small>of ${fmt(allTotal)} found</small>`, bars, { cls: 'a-space', icon: svg('projects') }) };
   const shown = CARDS.filter(([id]) => !hidden.has(id));
   return `${alert}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
 }
@@ -258,10 +259,13 @@ function home() {
 function docker() {
   if (!D.installed) return card('Docker', empty('🐳', 'Docker isn’t installed on this Mac.'), { cls: 'span3' });
   if (!D.running) return card('Docker', empty('😴', dockerOff(true)), { cls: 'span3' });
-  const stats = D.df.map((r, i) => stat(['blue', 'cream', 'green', 'pink'][i % 4], fmt(parseSize(r.Size)), `${esc(r.Type)} · ${r.TotalCount} (${r.Active} active)<br>${esc(r.Reclaimable)} reclaimable`)).join('');
-  const quick = (D.quick || []).map((q) => row({ id: q.id, name: q.name, path: q.cmd }, { emo: '⚡', check: false, right: lvl(q.level) + (APP ? copyBtn(q.action, 'Run') : `<button class="copy" data-cmd="${esc(q.cmd)}">Copy</button>`) })).join('');
+  const stats = D.df.map((r, i) => stat(['blue', 'cream', 'green', 'pink'][i % 4], fmt(parseSize(r.Size)), `${esc(r.Type)} · ${r.TotalCount} (${r.Active} active)<br>${fmt(parseSize(r.Reclaimable))} Docker could free`)).join('');
+  const quick = (D.quick || []).map((q) => row({ id: q.id, name: q.name, path: q.cmd }, { emo: '⚡', check: false, right: (levelTag(q) || lvl(q.level)) + (APP ? copyBtn(q.action, 'Run') : `<button class="copy" data-cmd="${esc(q.cmd)}">Copy</button>`) })).join('');
   const cont = D.containers.map((c) => row(c, { emo: c.state === 'running' ? '🟢' : '⚪', sub: `${c.image} · ${c.status}${c.ports ? ' · ' + c.ports : ''}`, right: `<span class="size">${fmt(parseSize(c.size))}</span>` })).join('');
-  const imgs = D.images.map((i) => row(i, { emo: '🧱', sub: i.created, right: `${i.name.includes('<none>') ? '<span class="tag red">Dangling</span>' : ''}<span class="size">${fmt(parseSize(i.size))}</span>` })).join('');
+  // sorted by what removing frees; the full size (with layers other images share) goes in the subtitle
+  const imgs = [...D.images].sort((a, b) => (b.unique ?? parseSize(b.size)) - (a.unique ?? parseSize(a.size))).map((i) => row(i, { emo: '🧱',
+    sub: i.created + (i.unique != null && parseSize(i.size) - i.unique > 1e6 ? ` · ${fmt(parseSize(i.size))} with layers other images share` : ''),
+    right: `${i.name.includes('<none>') ? '<span class="tag red">Dangling</span>' : ''}<span class="size">${fmt(i.unique ?? parseSize(i.size))}</span>` })).join('');
   // biggest first, unused before used; each says whether a container still needs it
   const vols = [...D.volumes].sort((a, b) => (a.links > 0) - (b.links > 0) || (b.bytes || 0) - (a.bytes || 0)).map((v) => row({ ...v, name: v.anonymous ? v.name.slice(0, 12) + '…' : v.name },
     { emo: '💾', sub: `${v.anonymous ? 'Unnamed · ' : ''}${v.links == null ? v.driver : v.links ? `Used by ${v.links} container${v.links > 1 ? 's' : ''}` : 'No container uses it'}`,
@@ -295,7 +299,7 @@ function groupedPage(list, what, opts = {}) {
   const cols = [[], []], h = [0, 0];
   cards.forEach((c, i) => { const k = h[0] <= h[1] ? 0 : 1; cols[k].push(c); h[k] += heights[i]; });
   const n = groups.reduce((t, [, l]) => t + l.slice(0, lim).filter((c) => c.action && !perm(c)).length, 0); // rows shown on this page (the All tab shows the top few per card)
-  const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span><button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
+  const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span>${list.some(perm) ? '<span class="muted sel-hint">Permanent ones you tick yourself</span>' : ''}<button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
   const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action && c.frees !== 'unknown'), safe = sum(safeL);
   return `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(tot), what)}${stat('green', fmt(safe), 'safe to clean')}${stat('pink', fmt(tot - safe), 'needs a look first')}<button class="stat tile blue tile-btn" data-clean-list="${esc(safeL.map((c) => c.id).join('|'))}" ${safe ? '' : 'disabled'}><b>🧹 Clean safe</b><small>${fmt(safe)} in one click</small></button></div>
     ${bar}${list.some((c) => c.level === 'caution') ? LEGEND : ''}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
@@ -397,7 +401,7 @@ function appsView() {
   const order = [...built].sort((a, b) => b.nLines - a.nLines || b.dz - a.dz), top = order[0] && order[0].nLines >= 3 ? order[0] : null;
   const cards = (top ? top.html(true) : '') + order.filter((c) => c !== top).map((c) => c.html(false)).join('');
   const sum = (k) => built.reduce((t, c) => t + c[k], 0);
-  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(sum('dz')), 'used by AI apps')}${stat('green', sum('n'), 'chats running')}${stat('pink', sum('issues'), 'add-ons need a look')}${stat('blue', sum('on'), 'sharing switches on')}</div>`;
+  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(sum('dz')), 'used by AI apps')}${stat('green', sum('n'), 'chats running')}${stat('pink', AI_ALL.filter((x) => x.level !== 'ok').length, 'add-ons need a look')}${stat('blue', sum('on'), 'sharing switches on')}</div>`;
   const both = bothBilled();
   const warn = both.length ? `<section class="card alert red"><span class="alert-ic">${ALERT_IC.key}</span><div><b>${both.map((h) => esc(h.name)).join(', ')}: billed to your API key, not your plan</b>
       <p>You're signed in to a plan, but an API key is also set, and the key wins, so every request is charged to it. To use your plan, remove <code>ANTHROPIC_API_KEY</code> from your shell settings (and any <code>apiKeyHelper</code> or <code>env.ANTHROPIC_API_KEY</code> in <code>~/.claude/settings.json</code>), then restart the tool.</p></div></section>` : '';
@@ -690,16 +694,16 @@ function processesView(sub) {
   const mem = procs.reduce((a, p) => a + p.rss, 0), m = S.memory;
   const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('green', procs.length, 'dev & AI processes')}${stat('pink', fmt(mem), 'memory they use')}${m ? stat(m.swapUsed / (m.swapTotal || 1) > 0.8 ? 'pink' : 'blue', `${fmt(m.swapUsed)}`, `swap used of ${fmt(m.swapTotal)} · ${m.freePct}% memory free`) : stat('blue', S.ports.length, 'ports listening')}${stat('cream', leftovers.reduce((t, l) => t + l.count, 0), 'leftover processes')}</div>`;
   if (cur[1] === 'startup') return bar + stats + card(`Starts with Your Mac <small>${S.startup.length}</small>`, S.startup.length ? startupList(S.startup.map((x) => row({ ...x, name: x.name }, { emo: x.scope === 'you' ? '👤' : '🖥️', check: false,
-    sub: x.program || x.label, right: `<span class="tag">${x.scope === 'you' ? 'Just you' : x.scope === 'all' ? 'All users' : 'System (admin)'}</span>${x.missing ? '<span class="tag red">App is gone</span>' : ''}${x.keepAlive ? '<span class="tag orange">Always on</span>' : ''}${x.scope === 'you' ? copyBtn(x.action, 'Stop') : x.managed ? '<span class="tag" title="Your company’s device-management, security or VPN software. Sweepy leaves it alone.">Managed by IT</span>' : x.action && APP ? `<button class="copy" data-startup="${esc(x.id)}">Remove…</button>` : '<span class="tag">Needs admin</span>'}` }))) : empty('🌙', 'Nothing starts with your Mac'), { icon: '🚀' });
+    sub: x.program || x.label, right: `<span class="tag">${x.scope === 'you' ? 'Just you' : x.scope === 'all' ? 'All users' : 'System (admin)'}</span>${x.missing ? '<span class="tag red">App is gone</span>' : ''}${x.remote ? '<span class="tag orange" title="Lets someone see or control this Mac from elsewhere">Remote access</span>' : ''}${x.keepAlive ? '<span class="tag orange">Always on</span>' : ''}${x.scope === 'you' ? copyBtn(x.action, 'Stop') : x.managed ? '<span class="tag" title="Your company’s device-management, security or VPN software. Sweepy leaves it alone.">Managed by IT</span>' : x.action && APP ? `<button class="copy" data-startup="${esc(x.id)}">Remove…</button>` : '<span class="tag">Needs admin</span>'}` }))) : empty('🌙', 'Nothing starts with your Mac'), { icon: '🚀' });
   if (cur[1] === 'ports') {
     const owners = [...new Map(S.ports.map((p) => [p.pid, p])).values()]; // one row per app, all its ports together
     const rows = owners.map((o) => { const mine = S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port);
       return row({ id: 'port-' + o.pid, name: `${mine.join(' ')} · ${o.name}` }, { emo: '🔌', check: false, sub: o.cmd || `PID ${o.pid}`,
-        right: o.action ? copyBtn(o.action, 'Stop') : '<span class="tag" title="Part of macOS (AirPlay, Handoff…). Sweepy leaves it alone.">macOS</span>' }); }).join('');
+        right: (S.ports.some((p) => p.pid === o.pid && p.network) ? '<span class="tag orange" title="Other devices on your network can reach it, not just this Mac">Open to network</span>' : '') + (o.action ? copyBtn(o.action, 'Stop') : '<span class="tag" title="Part of macOS (AirPlay, Handoff…). Sweepy leaves it alone.">macOS</span>') }); }).join('');
     return bar + stats + card(`Open Ports <small>${S.ports.length}</small>`, rows ? `<ul class="list">${rows}</ul>` : empty('🔒', 'No open ports'), { icon: '🔌' });
   }
   const shown = procs.filter(PF[cur[0]]);
-  const rows = shown.map((p) => row(p, { emo: EMO[p.kind] || '⚙️', sub: p.full, right: `<span class="tag purple">${esc(p.kind)}</span>${forgotten.includes(p) ? '<span class="tag red">Forgotten?</span>' : ''}${memTag(p.rss)}<span class="tag">⏱ ${ago(p.secs)}</span>${copyBtn(p.action, 'Stop')}` })).join('');
+  const rows = shown.map((p) => row(p, { emo: EMO[p.kind] || '⚙️', sub: p.full, open: true, right: `<span class="tag purple">${esc(p.kind)}</span>${forgotten.includes(p) ? FORGOT : ''}${memTag(p.rss)}<span class="tag">⏱ ${ago(p.secs)}</span>${copyBtn(p.action, 'Stop')}` })).join('');
   const lefts = leftovers.map((l) => row(l, { emo: '🧟', sub: `${l.note} ${l.path}`, right: `${memTag(l.rss)}` })).join('');
   return `${bar}${stats}
     <div class="grid">${lefts ? listCard(`Leftover Processes <small>${leftovers.length}</small>`, lefts, { icon: '🧟', act: 'Stop' }) : ''}${rows ? listCard(`${cur[0] === 'All' ? 'Processes' : cur[0]} <small>${shown.length}</small>`, rows, { icon: svg('processes'), act: 'Stop' }) : card('Processes', empty('😴', 'No dev tools running'), { icon: svg('processes') })}</div>`;
@@ -813,6 +817,7 @@ const realPath = (x) => x.action?.paths?.[0] || x.action?.dir || (S.home && x.pa
 // detail sheet for anything on the cleanup pages: the full note, what the level means, what cleaning runs
 function openItem(id) {
   const x = REG.get(id); if (!x) return;
+  if (x.group === 'Running') return openProc(x);
   const [cls, label, text] = LEVEL_TEXT[levelOf(x)], p = realPath(x), inHome = p && S.home && p.startsWith(S.home + '/');
   const facts = [['Size', x.bytes ? sz(x) : ''], ['Where', x.path], ['Last changed', x.lastUsed != null ? `${x.lastUsed} days ago` : ''], ['Group', x.group], ['Cleaning', doesOf(x.action)]]
     .filter(([, v]) => v);
@@ -830,8 +835,22 @@ function openItem(id) {
   translate($('#inspect'));
   $('#inspect').showModal();
 }
+// a running process: what it is, how much memory, how long, why it may be forgotten, and Stop
+function openProc(x) {
+  const facts = [['Memory', fmt(x.rss)], ['Running for', ago(x.secs)], ['Kind', x.kind], ['Chat', x.chat], ['PID', String(x.pid)]].filter(([, v]) => v);
+  const why = forgotten.includes(x) ? ['orange', 'Forgotten?', 'It has been running for over a day and isn’t part of an open chat or app. Stopping it frees its memory; start it again if you still need it.']
+    : ['green', 'In use', 'It belongs to something you have open. Stopping it may interrupt that.'];
+  $('#inspect-body').innerHTML = `
+    <div class="ins-head"><span class="emo big">${EMO[x.kind] || '⚙️'}</span><div><h2 id="inspect-title">${esc(x.name)}</h2></div></div>
+    <div class="safety ${why[0]}"><b>${why[1]}</b><p>${why[2]}</p></div>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <pre class="mono ins-cmd">${esc(x.full || '')}</pre>
+    <div class="ins-actions">${x.action ? `<button class="btn yellow" data-clean-list="${esc(x.id)}">Stop…</button>` : ''}${x.cmd ? `<button class="btn ghost" data-cmd="${esc(x.cmd)}">Copy command</button>` : ''}</div>`;
+  translate($('#inspect'));
+  $('#inspect').showModal();
+}
 // where an item lives, for search results found on other pages
-const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : procs.includes(x) || leftovers.includes(x) ? 'processes' : systemItems.includes(x) ? 'system'
+const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : x.group === 'Ports' ? 'processes/ports' : procs.includes(x) || leftovers.includes(x) ? 'processes' : systemItems.includes(x) ? 'system'
   : x.group === 'Docker' ? 'caches/docker' : whereIs(x);
 const pageBase = (h) => (h.startsWith('item=') ? pageOf(AI_BY_ID.get(h.slice(5)) || {}) : h.split('/')[0]);
 function filter() {
@@ -841,7 +860,8 @@ function filter() {
   $('#view .q-res')?.remove();
   if (!q) return;
   // search covers every page, not just this one: matches elsewhere link to where they live
-  const seen = new Set(), hits = [...REG.values(), ...AI_ALL].filter((x) => [x.name, x.path, x.group].some((v) => String(v || '').toLowerCase().includes(q)))
+  const ports = [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, group: 'Ports', name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, path: o.cmd }));
+  const seen = new Set(), hits = [...REG.values(), ...AI_ALL, ...ports].filter((x) => [x.name, x.path, x.group, x.kind, x.folder, x.full].some((v) => String(v || '').toLowerCase().includes(q)))
     .map((x) => ({ x, href: hrefOf(x) })).filter(({ x, href }) => pageBase(href) !== current && !seen.has(x.id) && seen.add(x.id))
     .sort((a, b) => known(b.x) - known(a.x)); // biggest space first; processes and add-ons after
   const place = (h) => TABS.find((tb) => tb[0] === pageBase(h))?.[1] || '';
@@ -858,6 +878,7 @@ function openClean(which) {
   let ids = Array.isArray(which) ? which : which === 'selected' ? [...sel] : which === 'safe' ? [] : [which];
   if (which === 'safe' || !ids.length) { plan = cleanables; planSel = new Set(cleanables.filter(smartSafe).map((c) => c.id)); }
   else { plan = ids.map((i) => REG.get(i)).filter(Boolean); planSel = new Set(plan.map((p) => p.id)); }
+  plan.sort((a, b) => !!a.runLast - !!b.runLast); // a VM trim gives back what Docker cleanups free, so it goes last
   renderPlan(); translate($('#clean'));
   $('#clean').showModal();
 }
@@ -888,8 +909,11 @@ function renderPlan() {
   $('#run-now').disabled = !chosen.length;
   $('#run-now').textContent = tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
-  $('#dlg-note').textContent = (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? 'Safe items are ticked for you. Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
-    : "Safe items are ticked for you. A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
+  const nPerm = chosen.filter(perm).length, trashed = chosen.filter((i) => i.action?.kind === 'trash').reduce((a, i) => a + known(i), 0);
+  $('#dlg-note').textContent = (nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
+    + (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? (plan === cleanables ? 'Safe items are ticked for you. ' : '') + 'Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
+    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
+  $('#dlg-note').classList.toggle('warn-note', !!nPerm);
 }
 $('#dlg-list').addEventListener('change', (e) => {
   const t = e.target;

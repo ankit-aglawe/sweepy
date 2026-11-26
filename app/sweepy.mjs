@@ -8,8 +8,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const HELP = `Sweepy for the terminal and for AI agents (MCP). Everything is read-only except \`sweepy clean\`,
-which asks you first and cleans through the Sweepy app's own checks. Agents (MCP) can only plan.
+const HELP = `Sweepy for the terminal and for AI agents (MCP). Everything is read-only except clean, stop, remove
+and privacy on/off: those ask you first and act through the Sweepy app's own checks. Agents (MCP) can only plan.
 
   sweepy scan                 what uses space and memory, and whether the Mac may freeze
   sweepy list <category>      caches hidden mac system projects leftovers docker startup ports skills mcp plugins agents
@@ -61,7 +61,7 @@ function getScan(refresh = false) {
 }
 
 // ---------- views (plain data; the CLI prints them, MCP returns them as JSON) ----------
-const fmt = (b) => { if (!b) return '0 B'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (b >= 100 || !i ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i]; };
+const fmt = (b) => { if (!b) return '0 B'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return (b >= 100 || !i ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i]; };
 const sum = (l) => l.reduce((t, x) => t + (x.bytes || 0), 0);
 const does = (a) => !a ? 'nothing automatic: run the command yourself' : Array.isArray(a) ? `stops ${a.length} processes`
   : { delete: 'deletes it', trash: 'moves it to the Trash', prune: `deletes files older than ${a.days} days (keeps memory files)`, kill: 'stops the process', startup: 'stops it starting with your Mac', reveal: 'shows it in Finder',
@@ -83,10 +83,10 @@ const cleanables = (S) => [...S.caches, ...S.mac, ...(S.hidden || []), ...S.proj
 const owners = (S) => [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, action: o.action, cmd: o.cmd, level: o.action ? '' : 'macOS', group: 'Ports' }));
 const procItems = (S) => S.processes.map((p) => ({ id: p.id, name: [p.kind === 'Claude' && !p.task && /Claude\.app/.test(p.cmd) ? 'Claude app' : p.kind, p.task, p.chat].filter(Boolean).join(' · '), bytes: p.rss, action: p.action, cmd: 'kill ' + p.pid, level: '', group: 'Running', uptime: p.uptime }));
 const startupItems = (S) => S.startup.map((x) => ({ ...x, level: x.managed ? 'IT' : x.scope === 'you' ? 'you' : 'system', group: 'Startup', cmd: x.cmd }));
-const dockerItems = (S) => [...(S.docker.quick || []).map((q) => ({ ...q, level: q.level === 'caution' ? 'careful' : q.level, group: 'Docker' })),
-  ...S.docker.images.map((i) => ({ ...i, name: 'Docker image ' + i.name, bytes: dsize(i.size), level: 'careful', group: 'Docker' })),
-  ...S.docker.containers.map((c) => ({ ...c, name: 'Docker container ' + c.name, bytes: dsize(c.size), level: 'careful', group: 'Docker' })),
-  ...S.docker.volumes.map((v) => ({ ...v, name: 'Docker volume ' + v.name, level: 'careful', group: 'Docker' }))];
+const dockerItems = (S) => [...(S.docker.quick || []).map((q) => ({ ...q, level: q.level, group: 'Docker' })),
+  ...S.docker.images.map((i) => ({ ...i, name: 'Docker image ' + i.name, bytes: i.unique ?? dsize(i.size), level: 'caution', group: 'Docker' })),
+  ...S.docker.containers.map((c) => ({ ...c, name: 'Docker container ' + c.name, bytes: dsize(c.size), level: 'caution', group: 'Docker' })),
+  ...S.docker.volumes.map((v) => ({ ...v, name: 'Docker volume ' + v.name, level: 'caution', group: 'Docker' }))];
 const addonItems = (S) => [...S.ai.skills, ...S.ai.mcp, ...S.ai.plugins, ...S.ai.agents, ...S.ai.commands].map((x) => ({ ...x, id: x.id, action: x.remove, cmd: x.removeCmd, group: 'AI add-on', addonLevel: x.level, level: x.level === 'ok' ? 'fine' : x.level }));
 const allItems = (S) => [...cleanables(S), ...(S.system || []), ...(S.leftovers || []), ...dockerItems(S), ...procItems(S), ...owners(S), ...startupItems(S),
   ...addonItems(S)];
@@ -118,9 +118,10 @@ const LISTS = {
   startup: (S) => startupItems(S).map((x) => ({ id: x.id, name: x.name, level: x.level, program: x.program, alwaysOn: x.keepAlive, appIsGone: x.missing, does: x.managed ? 'managed by your company IT: left alone' : does(x.action) })),
   ports: (S) => owners(S).map((o) => ({ id: o.id, name: o.name, level: o.level, command: o.cmd, does: o.action ? 'stops the app listening there' : 'part of macOS: left alone' })),
   skills: (S) => addonList(S, 'skill'), mcp: (S) => addonList(S, 'mcp'), plugins: (S) => addonList(S, 'plugin'), agents: (S) => addonList(S, 'agent'),
-  docker: (S) => [...(S.docker.quick || []).map((q) => ({ id: q.id, name: q.name, ...(q.bytes ? { size: fmt(q.bytes) } : {}), level: q.level === 'caution' ? 'careful' : q.level, command: q.cmd })),
-    ...[...S.docker.images].sort((a, b) => dsize(b.size) - dsize(a.size)).map((i) => ({ id: i.id, name: 'image ' + i.name, size: fmt(dsize(i.size)), created: i.created })),
-    ...S.docker.containers.map((c) => ({ id: c.id, name: 'container ' + c.name, image: c.image, state: c.state, size: c.size }))],
+  docker: (S) => [...(S.docker.quick || []).map((q) => ({ id: q.id, name: q.name, ...(q.bytes ? { size: fmt(q.bytes) } : {}), level: lvl(q), command: q.cmd })),
+    // what removing an image frees (layers shared with other images aren't counted again)
+    ...[...S.docker.images].sort((a, b) => (b.unique ?? dsize(b.size)) - (a.unique ?? dsize(a.size))).map((i) => ({ id: i.id, name: 'image ' + i.name, size: fmt(i.unique ?? dsize(i.size)), created: i.created })),
+    ...S.docker.containers.map((c) => ({ id: c.id, name: 'container ' + c.name, image: c.image, state: c.state, size: fmt(dsize(c.size)) }))],
 };
 const span = (t) => (t >= 86400 ? `${Math.floor(t / 86400)}d ${Math.floor((t % 86400) / 3600)}h` : t >= 3600 ? `${Math.floor(t / 3600)}h ${Math.floor((t % 3600) / 60)}m` : `${Math.max(1, Math.floor(t / 60))}m`);
 const up = (e) => { const [d, r] = String(e).includes('-') ? e.split('-') : [0, e]; return r.split(':').map(Number).reduce((a, n) => a * 60 + n, 0) + d * 86400; };
@@ -133,25 +134,28 @@ function processes(S) {
     leftovers: LISTS.leftovers(S) };
 }
 function audit(S) {
-  return [...S.ai.skills, ...S.ai.mcp, ...S.ai.plugins].filter((x) => x.level !== 'ok')
+  return [...S.ai.skills, ...S.ai.mcp, ...S.ai.plugins, ...(S.ai.agents || []), ...(S.ai.commands || [])].filter((x) => x.level !== 'ok') // the same add-ons the app counts
     .map((x) => ({ id: x.id, kind: x.kind, name: x.name, tool: x.harness, level: x.level, warnings: x.flags.filter((f) => f.level !== 'ok').map((f) => f.text), path: x.path || x.target }));
 }
 // an item is an exact id, a number from the last list the CLI printed, or a part of a name/id that matches one item only
 function resolve(S, refs, last = []) {
   const all = allItems(S), by = new Map(all.map((x) => [x.id, x])), found = [], notFound = [], ambiguous = [];
   for (const r of refs) {
-    const n = /^\d+$/.test(r) && last[+r - 1], q = r.toLowerCase();
-    const hits = by.has(r) ? [by.get(r)] : n && by.has(n) ? [by.get(n)] : all.filter((x) => x.id.toLowerCase().includes(q) || String(x.name).toLowerCase().includes(q));
+    const num = /^\d+$/.test(r), n = num && last[+r - 1], q = r.toLowerCase();
+    if (num && !by.has(r)) { if (n && by.has(n)) found.push(by.get(n)); else notFound.push(`${r} (no row ${r} in ${last.from || 'your last list'})`); continue; } // a number never fuzzy-matches names
+    const hits = by.has(r) ? [by.get(r)] : all.filter((x) => x.id.toLowerCase().includes(q) || String(x.name).toLowerCase().includes(q));
     if (hits.length === 1) found.push(hits[0]); else if (hits.length) ambiguous.push({ ref: r, matches: hits.slice(0, 5).map((x) => x.name) }); else notFound.push(r);
   }
   return { found: [...new Set(found)], notFound, ambiguous };
 }
 function plan(S, ids, last) {
-  const { found, notFound, ambiguous } = resolve(S, ids, last), known = found.filter((x) => x.frees !== 'unknown');
+  const { found: f0, notFound, ambiguous } = resolve(S, ids, last), found = [...f0].sort((a, b) => !!a.runLast - !!b.runLast); // a VM trim gives back what Docker cleanups free
+  const known = found.filter((x) => x.frees !== 'unknown'), trashed = known.filter((x) => x.action?.kind === 'trash');
   return {
     items: found.map((x) => ({ id: x.id, name: x.name, size: x.bytes ? (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes) : undefined, level: lvl(x), does: does(x.action), command: x.cmd })),
     notFound, ...(ambiguous.length ? { ambiguous } : {}),
-    total: fmt(sum(known)),
+    total: fmt(sum(known)), toTrash: fmt(sum(trashed)), freedNow: fmt(sum(known) - sum(trashed)),
+    ...(/^\d+$/.test(ids.join('')) && last.from ? { numbersFrom: last.from + (last.at ? ` (${age(new Date(last.at).toISOString())})` : '') } : {}),
     howToClean: 'Sweepy cleans only from its app, after you see this plan: open Sweepy, select these items and press Clean. Or run the commands yourself.',
   };
 }
@@ -210,8 +214,9 @@ const tilde = (t) => String(t || '').split(os.homedir()).join('~');
 const tildeCmd = (t) => String(t || '').split(`'${os.homedir()}/`).join(`~/'`);
 // numbers shown in a list stay valid for `sweepy plan 3` (kept in ~/Library/Caches/sweepy, ~/.cache/sweepy on Linux)
 const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
-const remember = (ids) => { try { fs.mkdirSync(path.dirname(LAST), { recursive: true }); fs.writeFileSync(LAST, JSON.stringify(ids)); } catch {} };
-const recall = () => { try { return JSON.parse(fs.readFileSync(LAST, 'utf8')); } catch { return []; } };
+// a number in `sweepy plan 3` means row 3 of the last list you printed; the file remembers which list and when
+const remember = (ids) => { try { fs.mkdirSync(path.dirname(LAST), { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ ids, from: ['sweepy', cmd, ...rest].join(' '), at: Date.now() })); } catch {} };
+const recall = () => { try { const j = JSON.parse(fs.readFileSync(LAST, 'utf8')); return Array.isArray(j) ? Object.assign(j, { from: 'your last list' }) : Object.assign(j.ids, { from: j.from, at: j.at }); } catch { return []; } };
 const out = (data, text) => console.log(JSON_OUT ? JSON.stringify(data, null, 2) : text(data));
 const rows = (list) => { if (!list.length) return dim('  (nothing)'); remember(list.map((x) => x.id));
   const sized = list.some((x) => x.size || x.memory);
@@ -250,7 +255,8 @@ else if (cmd === 'plan') {
   if (!rest.length) fail('Which items? e.g. sweepy plan 1 3, sweepy plan npm, or an id from sweepy list');
   else out(plan(scan(), rest, recall()), (p) => [
     ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}\n${' '.repeat(29)}${dim(x.does)}\n${' '.repeat(29)}${dim('$ ' + tildeCmd(x.command))}`),
-    p.items.length ? `\n  ${bold('Frees')} ${green(p.total)}` : '',
+    p.items.length ? `\n  ${bold('Frees')} ${green(p.freedNow)} now${p.toTrash !== '0 B' ? ` · ${p.toTrash} goes to the Trash (freed when you empty it)` : ''}` : '',
+    p.numbersFrom ? dim(`  Numbers are rows of ${p.numbersFrom}`) : '',
     p.notFound.length ? red(`  Not found: ${p.notFound.join(', ')}`) : '',
     ...(p.ambiguous || []).map((a) => yellow(`  "${a.ref}" matches several: ${a.matches.join(', ')}… use a number or an id`)),
     p.items.length ? dim('\n' + p.howToClean) : ''].filter(Boolean).join('\n'));

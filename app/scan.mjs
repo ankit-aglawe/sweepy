@@ -54,7 +54,7 @@ const show = (a) => !a ? '' : a.kind === 'delete' ? a.paths.map((p) => `rm -rf $
   : a.kind === 'trash' ? a.paths.map((p) => LINUX ? `gio trash ${q(p)}` : `mv ${q(p)} ~/.Trash/`).join(' && ')
   : a.kind === 'tool' ? (a.cwd ? `cd ${q(a.cwd)} && ` : '') + [a.bin, ...a.args].map(word).join(' ')
   : a.kind === 'prune' ? `find ${q(a.dir)} -type f -mtime +${a.days} -not -path '*/memory/*' -delete`
-  : a.kind === 'kill' ? `kill ${a.pid}` : a.kind === 'startup' ? (!LINUX ? `launchctl bootout gui/$(id -u) ${q(a.path)} && mv ${q(a.path)} ~/.Trash/`
+  : a.kind === 'kill' ? `kill ${a.pid}` : a.kind === 'startup' ? (!LINUX ? `launchctl bootout gui/$(id -u) ${q(a.path)}; mv ${q(a.path)} ~/.Trash/`
     : (a.path.endsWith('.service') ? `systemctl --user disable --now ${q(path.basename(a.path))} && ` : '') + `gio trash ${q(a.path)}`) : '';
 
 // du -sk for many paths in one go -> {path: bytes}
@@ -95,7 +95,11 @@ mark('caches');
 // ---------- Caches ----------
 // the project search and memory_pressure don't depend on anything: start them now, read them later
 const PROJECT_ROOTS = ['Desktop', 'Documents', 'Developer', 'code', 'Code', 'projects', 'Projects', 'dev', 'work', 'src', 'repos', 'GitHub', 'workspace', 'Sites'].map(L).filter(exists);
-const projectFind = PROJECT_ROOTS.length ? runLater('find', [...PROJECT_ROOTS, '-maxdepth', '6', '-type', 'd', '(', '-name', 'node_modules', '-o', '-name', '.venv', '-o', '-name', '.next', '-o', '-name', 'target', '-o', '-name', '.turbo', ')', '-prune', '-print'], 40000) : Promise.resolve('');
+const projectFind = PROJECT_ROOTS.length ? runLater('find', [...PROJECT_ROOTS, '-maxdepth', '6', '-type', 'd', '(', '-name', 'node_modules', '-o', '-name', '.venv*', '-o', '-name', 'venv*', '-o', '-name', '.next', '-o', '-name', 'target', '-o', '-name', '.turbo', ')', '-prune', '-print'], 40000) : Promise.resolve('');
+// model weights people keep outside the known caches (a GGUF next to a script, a fine-tune folder): files of 200 MB+
+const MODEL_ROOTS = FIXTURE ? [] : ls(H).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !['Library', 'Applications', 'Movies', 'Music', 'Pictures', 'Public'].includes(e.name)).map((e) => path.join(H, e.name));
+const modelFind = MODEL_ROOTS.length ? runLater('find', [...MODEL_ROOTS, '-maxdepth', '6', '(', '-name', 'node_modules', '-o', '-name', '.git', '-o', '-name', 'Library', ')', '-prune', '-o', '-type', 'f',
+  '(', '-name', '*.gguf', '-o', '-name', '*.safetensors', '-o', '-name', '*.ggml', '-o', '-name', '*.mlpackage', '-o', '-name', '*.onnx', '-o', '-name', '*.pt', '-o', '-name', '*.ckpt', ')', '-size', '+200M', '-print'], 30000) : Promise.resolve('');
 const pressureLater = FIXTURE || LINUX ? Promise.resolve(null) : runLater('memory_pressure', [], 8000);
 const WT_ROOTS = [...PROJECT_ROOTS, L('.cache'), L('.claude'), ...ls(H).filter((e) => e.isDirectory() && /(-wt|worktrees?)$/.test(e.name)).map((e) => L(e.name))].filter(exists);
 const gitFind = runLater('find', [...WT_ROOTS, '-maxdepth', '5', '-name', '.git', '-type', 'f', '-not', '-path', '*/node_modules/*'], 30000);
@@ -230,7 +234,7 @@ const cacheDefs = [
   ['pip', 'pip cache', 'Packages', L('Library/Caches/pip'), 'pip cache purge', 'safe', 'Python wheel cache.'],
   ['uv', 'uv cache', 'Packages', L('.cache/uv'), 'uv cache clean', 'safe', 'Python package cache.'],
   ['conda', 'Conda packages', 'Packages', L('miniconda3/pkgs'), 'conda clean --all -y', 'safe', 'Unpacked conda packages.'],
-  ['brew', 'Homebrew cache', 'Packages', L('Library/Caches/Homebrew'), 'brew cleanup -s', 'safe', 'Old downloads.'],
+  ['brew', 'Homebrew cache', 'Packages', L('Library/Caches/Homebrew'), null, 'safe', 'Old package downloads. Homebrew downloads again when needed (installed packages are not touched).'],
   ['xcode', 'Xcode DerivedData', 'Build', L('Library/Developer/Xcode/DerivedData'), null, 'safe', 'Build outputs, regenerated on next build.'],
   ['gradle', 'Gradle caches', 'Build', L('.gradle/caches'), null, 'safe', 'Downloaded dependencies and build cache. Rebuilt on the next build.'],
   ['gradle-dists', 'Gradle versions', 'Build', L('.gradle/wrapper/dists'), null, 'safe', 'Downloaded Gradle versions; fetched again when a project needs one.'],
@@ -267,8 +271,12 @@ const macDefs = [
   ['backups', 'iPhone & iPad backups', 'Backups', L('Library/Application Support/MobileSync/Backup'), null, 'caution', 'Old device backups. Make sure you have a newer one first.'],
 ];
 const ms = await sizes(macDefs.map((d) => d[3]));
+const LOGS = L('Library/Logs');
 data.mac = macDefs.filter((d) => ms[d[3]] > 0).map(([id, name, group, p, cmd, level, note]) => ({ id: 'mac-' + id, name, group, path: tilde(p), bytes: ms[p], level, note,
   action: id === 'trash' ? EMPTY_TRASH : cmd ? toolOf(cmd) : delOr(level, p), cmd: id === 'trash' ? show(EMPTY_TRASH) : cmd || show(delOr(level, p)) }));
+// App logs: empty the folder rather than delete it (apps expect ~/Library/Logs to exist)
+{ const lg = data.mac.find((x) => x.id === 'mac-logs'); const kids = ls(LOGS).map((e) => path.join(LOGS, e.name));
+  if (lg && kids.length) Object.assign(lg, { note: 'Diagnostic logs apps write. Empties the folder; the folder itself stays.', action: del(...kids), cmd: `find ${q(LOGS)} -mindepth 1 -maxdepth 1 -exec rm -rf {} +` }); else if (lg) data.mac.splice(data.mac.indexOf(lg), 1); }
 // the simulator item frees only the unavailable devices, so measure just those (not the whole Devices folder)
 { const sim = data.mac.find((x) => x.id === 'mac-simdev');
   if (sim && !FIXTURE) {
@@ -284,7 +292,7 @@ const kids = ls(lc).filter((e) => e.isDirectory()).map((e) => path.join(lc, e.na
 const ks = await sizes(kids);
 const friendly = (n) => n.replace(/^(com|org|net|io|app)\./, '').replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 data.mac.push(...kids.filter((k) => ks[k] > 50e6).sort((a, b) => ks[b] - ks[a]).slice(0, 15).map((k) => ({
-  id: 'mac-cache-' + path.basename(k), name: friendly(path.basename(k)) + ' cache', group: 'App Caches', path: tilde(k), bytes: ks[k], level: 'safe', note: 'Rebuilt by the app when needed. Quit the app first.', action: del(k), cmd: `rm -rf ${q(k)}` })));
+  id: 'mac-cache-' + path.basename(k), name: friendly(path.basename(k)) + ' cache', group: 'App Caches', path: tilde(k), bytes: ks[k], level: 'safe', note: 'Rebuilt by the app when needed.', action: del(k), cmd: `rm -rf ${q(k)}` })));
 // large files and old downloads (review, never automatic)
 const big = (run('find', [L('Downloads'), L('Desktop'), L('Documents'), L('Movies')].filter(exists).concat(['-maxdepth', '4', '-type', 'f', '-size', '+500M']), 20000) || '').split('\n').filter(Boolean).slice(0, 15);
 for (const f of big) { try { const st = fs.statSync(f); data.mac.push({ id: 'mac-big-' + f, name: path.basename(f), group: 'Large Files', path: tilde(path.dirname(f)), bytes: st.size, level: 'caution', note: `Last changed ${new Date(st.mtimeMs).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`, action: toTrash(f), cmd: show(toTrash(f)) }); } catch {} }
@@ -321,6 +329,8 @@ if (LINUX) {
       cmd: scope === 'you' ? show({ kind: 'startup', path: f }) : unit ? `sudo systemctl disable --now ${q(e.name)}` : `sudo mv ${q(f)} ${q(f + '.disabled')}` });
   }
 }
+const REMOTE = /chromoting|remoting|teamviewer|anydesk|screenconnect|splashtop|rustdesk|parsec|vnc/i;
+const bootout = (f) => `sudo launchctl bootout ${/\/LaunchAgents\//.test(f) ? 'gui/$(id -u)' : 'system'} ${q(f)}`; // agents run in your session, daemons in the system's
 for (const [dir, scope] of LINUX ? [] : FIXTURE ? [[L('Library/LaunchAgents'), 'you']] : [[L('Library/LaunchAgents'), 'you'], ['/Library/LaunchAgents', 'all'], ['/Library/LaunchDaemons', 'system']]) {
   for (const e of ls(dir).filter((e) => e.name.endsWith('.plist'))) {
     const f = path.join(dir, e.name);
@@ -332,7 +342,10 @@ for (const [dir, scope] of LINUX ? [] : FIXTURE ? [[L('Library/LaunchAgents'), '
     const action = scope === 'you' ? { kind: 'startup', path: f } : !managed && PLAIN_PLIST.test(f) ? { kind: 'admin', task: 'startup', path: f } : null;
     data.startup.push({ id: 'start-' + label, label, name: friendly(label.replace(/\.(agent|helper|plist|launcher|daemon)$/i, '')), scope, managed, program: tilde(prog), missing: !managed && ((!!prog && prog.startsWith('/') && !exists(prog)) || leftoverHelper(label)),
       runAtLoad: !!j.RunAtLoad, keepAlive: !!j.KeepAlive, path: tilde(f), action,
-      cmd: scope === 'you' ? show({ kind: 'startup', path: f }) : `sudo launchctl bootout system ${q(f)} && sudo mv ${q(f)} ~/.Trash/` });
+      remote: REMOTE.test(label + ' ' + prog), // lets someone control this Mac from elsewhere
+      cmd: scope === 'you' ? show({ kind: 'startup', path: f }) : `${bootout(f)}; sudo mv ${q(f)} ~/.Trash/` });
+    const st = data.startup[data.startup.length - 1], svc = scope === 'you' && /^homebrew\.mxcl\.(.+)$/.exec(label);
+    if (svc && has('brew')) Object.assign(st, { action: tool('brew', ['services', 'stop', svc[1]]), cmd: `brew services stop ${q(svc[1])}` }); // brew re-adds a plist it still thinks is on
   }
 }
 
@@ -348,17 +361,21 @@ if (dock.installed && !dockInfo) dock.state = dock.engine === 'Colima' && /^defa
 if (dockInfo) {
   dock.running = true;
   const jl = (args) => (run('docker', args, 10000) || '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  // sizes and "used by" counts per volume and image come from `docker system df -v` (slow on big setups, so it gets its own wait)
+  let dfv = null; try { dfv = JSON.parse(run('docker', ['system', 'df', '-v', '--format', '{{json .}}'], 30000) || 'null'); } catch {}
+  const vinfo = new Map((dfv?.Volumes || []).map((v) => [v.Name, v]));
+  const dsz = (t) => { const m = /([\d.]+)\s*([kKMGT]?)B/.exec(t || ''); return m ? Math.round(m[1] * 1000 ** (m[2] ? 'kMGT'.indexOf(m[2] === 'K' ? 'k' : m[2]) + 1 : 0)) : 0; };
   dock.containers = jl(['ps', '-a', '--size', '--format', '{{json .}}']).map((c) => ({
     id: 'docker-c-' + c.ID, name: c.Names, image: c.Image, state: c.State, status: c.Status, size: c.Size, ports: c.Ports,
     action: tool('docker', ['rm', '-f', c.ID]), cmd: show(tool('docker', ['rm', '-f', c.ID])),
   }));
-  dock.images = jl(['images', '--format', '{{json .}}']).map((i) => ({
-    id: 'docker-i-' + i.ID, name: i.Repository + ':' + i.Tag, size: i.Size, created: /^5\d years ago$/.test(i.CreatedSince) ? 'build date unknown' : i.CreatedSince, // no date reads as 1970 action: tool('docker', ['rmi', i.ID]), cmd: show(tool('docker', ['rmi', i.ID])),
+  // one image can have several names (same ID): each name is its own row, removed by name (rmi <ID> refuses then).
+  // Sizes count shared layers once per image; "unique" is what removing that image frees.
+  const short = (id) => String(id).replace(/^sha256:/, '').slice(0, 12); // df -v gives the full sha256, `docker images` the short ID
+  const uniq = new Map((dfv?.Images || []).map((x) => [short(x.ID) + ' ' + x.Repository + ':' + x.Tag, dsz(x.UniqueSize)]));
+  dock.images = jl(['images', '--format', '{{json .}}']).map((i) => ({ ...((ref) => ({ id: 'docker-i-' + (ref.includes('<none>') ? i.ID : ref), name: ref, unique: uniq.get(short(i.ID) + ' ' + ref) ?? null,
+    action: tool('docker', ['rmi', ref.includes('<none>') ? i.ID : ref]), cmd: show(tool('docker', ['rmi', ref.includes('<none>') ? i.ID : ref])) }))(i.Repository + ':' + i.Tag), size: i.Size, created: /^5\d years ago$/.test(i.CreatedSince) ? 'build date unknown' : i.CreatedSince, // no build date reads as 1970
   }));
-  // sizes and "used by" counts per volume come from `docker system df -v` (slow on big setups, so it gets its own wait)
-  let dfv = null; try { dfv = JSON.parse(run('docker', ['system', 'df', '-v', '--format', '{{json .}}'], 30000) || 'null'); } catch {}
-  const vinfo = new Map((dfv?.Volumes || []).map((v) => [v.Name, v]));
-  const dsz = (t) => { const m = /([\d.]+)\s*([kKMGT]?)B/.exec(t || ''); return m ? Math.round(m[1] * 1000 ** (m[2] ? 'kMGT'.indexOf(m[2] === 'K' ? 'k' : m[2]) + 1 : 0)) : 0; };
   dock.volumes = jl(['volume', 'ls', '--format', '{{json .}}']).map((v) => { const i = vinfo.get(v.Name);
     return { id: 'docker-v-' + v.Name, name: v.Name, driver: v.Driver, size: i?.Size, bytes: i ? dsz(i.Size) : 0, links: i ? +i.Links : null,
       anonymous: /com\.docker\.volume\.anonymous/.test(v.Labels || i?.Labels || '') || /^[0-9a-f]{64}$/.test(v.Name),
@@ -382,7 +399,8 @@ const kinds = [
   [/vitest/i, 'Vitest'], [/\bjest\b/i, 'Jest'], [/next(-server| dev)/i, 'Next.js'], [/\bvite\b/i, 'Vite'], [/storybook/i, 'Storybook'],
   [/webpack|esbuild|turbo|nodemon|tsc .*--watch/i, 'Bundler'], [/ms-playwright|chrome-headless|puppeteer/i, 'Browser bot'],
   [/ollama/i, 'Ollama'], [/LM Studio|(^|\/)lms /i, 'LM Studio'],
-  [/jupyter|uvicorn|gradio|streamlit|fastapi|flask/i, 'Python server'], [/mcp/i, 'MCP'],
+  [/jupyter|ipykernel|uvicorn|gradio|streamlit|fastapi|flask|mlx_lm|http\.server/i, 'Python server'], [/mcp/i, 'MCP'],
+  [/Virtualization\.VirtualMachine|limactl|(^|\/)colima /i, 'Docker'], [/(^|\/)python[0-9.]*\s+\S+\.py\b/i, 'Python'],
 ];
 const ps = (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,command=']) || '').split('\n');
 const PS_LINE = /^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+[\d:]{8}\s+\d{4})\s+(.+)$/;
@@ -411,6 +429,11 @@ data.processes.sort((a, b) => b.rss - a.rss);
     const abs = x.path.replace(/^~/, H);
     Object.assign(x, { level: 'caution', openApp: app, note: `${app} is open, so this cache fills up again while it runs. Quit ${app} first, then clean.`, action: delOr('caution', abs), cmd: show(delOr('caution', abs)) });
   }
+}
+if (data.processes.some((x) => x.kind === 'Claude')) for (const x of data.caches.filter((x) => ['cache-claude-shell', 'cache-claude-desktop'].includes(x.id))) {
+  const abs = x.path.replace(/^~/, H);
+  Object.assign(x, { level: 'caution', note: x.id === 'cache-claude-shell' ? 'Claude Code is running, and its open sessions use these. Quit Claude Code first, then clean.' : 'Claude is open, so this cache fills up again while it runs. Quit Claude first, then clean.',
+    action: delOr('caution', abs), cmd: show(delOr('caution', abs)) });
 }
 // Which chat each Claude Code / Codex process belongs to, read from the apps' own files on this Mac:
 // Claude desktop keeps a title per session, Claude in Terminal writes it into the session log, Codex keeps an index.
@@ -481,15 +504,15 @@ const seen = new Set();
 const ssOut = LINUX ? run('ss', ['-Htlnp'], 8000) : null; // Linux: ss (iproute2); lsof if ss is missing
 const listens = ssOut != null // [port, pid, name]; ss shows the process only for your own servers
   ? ssOut.split('\n').map((l) => { const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/); return [(c[3] || '').split(':').pop(), u ? u[2] : '0', u ? u[1] : '?']; })
-  : (run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], 8000) || '').split('\n').slice(1).map((line) => { const p = line.split(/\s+/); return [(p[8] || '').split(':').pop(), p[1], p[0]]; });
-for (const [port, pid, pname] of listens) {
+  : (run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], 8000) || '').split('\n').slice(1).map((line) => { const p = line.split(/\s+/); return [(p[8] || '').split(':').pop(), p[1], p[0], /^(\*|0\.0\.0\.0|\[::\]):/.test(p[8] || '')]; });
+for (const [port, pid, pname, open] of listens) {
   const p = [pname, pid];
   if (!port || seen.has(port + p[1])) continue;
   seen.add(port + p[1]);
   const pm = byPid.get(+p[1]), cmd = pm ? pm[6] : '';
   // macOS's own listeners (AirPlay receiver, Handoff…) are never offered; your own apps get a Stop
   const apple = !cmd || /^\/(System|usr\/libexec|usr\/sbin|sbin)\//.test(cmd) || !mine(+p[1]); // macOS's own, or not yours to stop
-  data.ports.push({ port: +port, pid: +p[1], name: p[0].replace(/\\x20/g, ' '), cmd: redact(cmd.slice(0, 220)),
+  data.ports.push({ port: +port, pid: +p[1], name: p[0].replace(/\\x20/g, ' '), cmd: redact(cmd.slice(0, 220)), network: !!open, // listens on every network, not just this Mac
     action: apple ? null : { kind: 'kill', pid: +p[1], started: pm[5].replace(/\s+/g, ' ') } });
 }
 data.ports.sort((a, b) => a.port - b.port);
@@ -531,15 +554,19 @@ function inspectSkill(dir, name, harness, source) {
   const RISKY = /rm -rf\s+[~/$]|\bsudo\b|chmod\s+777|\beval\s*\(|curl[^\n|]*\|\s*(ba|z)?sh/i;
   const flags = [];
   // every warning names the file and line that set it off, so you can judge it yourself
-  const hit = (re, list) => { for (const f of list) { const t = f === md ? md : uncomment(readText(f, 100e3)), m = t && re.exec(t);
-    if (m) return ` (${f === md ? 'SKILL.md' : path.relative(dir, f)}: "${t.slice(t.lastIndexOf('\n', m.index) + 1).split('\n')[0].trim().slice(0, 90)}")`; } return ''; };
-  const NET = /\b(curl|wget)\s+['"-]?\w|fetch\(|requests\.(get|post)|urlopen|https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org|example\.com)/i;
+  // a line counts only if it does the thing, not if it says not to ("Never sudo", "without sudo", a list of commands to block)
+  const NEG = /\b(never|without|don'?t|do not|avoid|no need|instead of|refuse[sd]?|block(ed|s)?|deny|denied|prevent|forbid|dangerous|not allowed)\b/i;
+  const lineHit = (re, t) => (t || '').split('\n').find((l) => re.test(l) && !NEG.test(l));
+  const hit = (re, list) => { for (const f of list) { const l = lineHit(re, f === md ? md : uncomment(readText(f, 100e3)));
+    if (l) return ` (${f === md ? 'SKILL.md' : path.relative(dir, f)}: "${l.trim().slice(0, 90)}")`; } return ''; };
+  // a real outside address (a host with a dot), not localhost, an XML namespace or a font link
+  const NET = /\b(curl|wget)\s+['"-]?\w|fetch\(|requests\.(get|post)|urlopen|https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org|example\.com|fonts\.(googleapis|gstatic)\.com)[a-z0-9-]+\.[a-z]/i;
   if (scripts.length) flags.push({ level: 'ok', text: `Comes with ${scripts.length} script file${scripts.length > 1 ? 's' : ''} it can run on your Mac` });
-  if (RISKY.test(code)) flags.push({ level: 'risky', text: 'Its scripts use powerful commands (deleting files, sudo, eval or running downloaded code)' + hit(RISKY, scripts.slice(0, 20)) });
-  else if (RISKY.test(md)) flags.push({ level: 'review', text: 'Its instructions mention powerful commands (delete, sudo, eval)' + hit(RISKY, [md]) });
-  if (NET.test(code)) flags.push({ level: 'review', text: 'Its scripts reach the internet' + hit(NET, scripts.slice(0, 20)) });
+  if (lineHit(RISKY, code)) flags.push({ level: 'risky', text: 'Its scripts use powerful commands (deleting files, sudo, eval or running downloaded code)' + hit(RISKY, scripts.slice(0, 20)) });
+  else if (lineHit(RISKY, md)) flags.push({ level: 'review', text: 'Its instructions mention powerful commands (delete, sudo, eval)' + hit(RISKY, [md]) });
+  if (lineHit(NET, code)) flags.push({ level: 'review', text: 'Its scripts reach the internet' + hit(NET, scripts.slice(0, 20)) });
   // ponytail: instructions that mention curl/wget are normal for most skills (45 of 60 flags were this): a note, not a warning
-  else if (/\b(curl|wget)\s+\S/.test(md)) flags.push({ level: 'ok', text: 'Its instructions download things from the internet' + hit(/\b(curl|wget)\s+\S/, [md]) });
+  else if (lineHit(/\b(curl|wget)\s+\S/, md)) flags.push({ level: 'ok', text: 'Its instructions download things from the internet' + hit(/\b(curl|wget)\s+\S/, [md]) });
   if (/(api[_-]?key|secret|token)\s*[:=]\s*['"][A-Za-z0-9_\-]{20,}['"]/i.test(md + code)) flags.push({ level: 'risky', text: 'Looks like a secret key is written inside it' });
   const fm = frontmatter(md);
   return { id: 'skill:' + harness + ':' + source + ':' + name, kind: 'skill', name: fm.name || name, harness, source,
@@ -593,6 +620,7 @@ function addMcp(servers, harness, source, cwd) {
     const env = Object.entries(s.env || {}), headers = Object.keys(s.headers || {});
     const keys = env.filter(([k, v]) => SECRET_NAME.test(k) && v && !/^\$\{?\w+\}?$/.test(String(v))).map(([k]) => k);
     const flags = [];
+    if (url && /[?&][\w-]*(key|token|secret|auth)[\w-]*=[^&#]{8,}/i.test(url)) flags.push({ level: 'review', text: 'Your API key is part of the server address (URL), saved as plain text in the config file' });
     if (url && /^http:\/\//.test(url) && !/localhost|127\.0\.0\.1/.test(url)) flags.push({ level: 'risky', text: 'Talks to a server without encryption (http, not https)' });
     else if (url && !/localhost|127\.0\.0\.1/.test(url)) flags.push({ level: 'ok', text: 'Runs on an outside server: ' + new URL(url).host });
     if (/^(npx|bunx|pnpm|uvx|pipx)$/.test(path.basename(s.command || ''))) {
@@ -694,16 +722,30 @@ mark('projects');
 const found = (await projectFind) || '';
 const dirs = found.split('\n').filter(Boolean).filter((d) => !d.startsWith(here))
   .filter((d) => !d.endsWith('/target') || exists(path.join(path.dirname(d), 'Cargo.toml'))) // only Rust build folders are called target/ safely
+  .filter((d) => !/\/\.?venv[^/]*$/.test(d) || exists(path.join(d, 'pyvenv.cfg'))) // a venv-named folder counts only if it is one
   .slice(0, 150);
 const vit = dirs.filter((d) => d.endsWith('node_modules')).flatMap((d) => [path.join(d, '.vite/vitest'), path.join(d, '.vitest')]).filter(exists);
 const ds = await sizesCached([...dirs, ...vit]);
 // node_modules of a project touched in the last 14 days is "Careful": you're probably still working on it.
 // ponytail: project folder mtime (changes when files are added/removed at its top level); git activity if this misjudges
 const recent = (d) => { try { return Date.now() - fs.statSync(path.dirname(d)).mtimeMs < 14 * 864e5; } catch { return false; } };
+// how to get it back: a lockfile or requirements next to it means one command rebuilds it
+const REBUILD = { venv: [['uv.lock', 'uv sync'], ['poetry.lock', 'poetry install'], ['Pipfile.lock', 'pipenv install'], ['requirements.txt', 'pip install -r requirements.txt'], ['pyproject.toml', 'pip install -e .'], ['environment.yml', 'conda env create']],
+  node_modules: [['pnpm-lock.yaml', 'pnpm install'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun install'], ['package-lock.json', 'npm ci'], ['package.json', 'npm install']] };
+const rebuildNote = (d) => { const k = /\/\.?venv[^/]*$/.test(d) ? 'venv' : path.basename(d) === 'node_modules' ? 'node_modules' : null; if (!k) return null;
+  const hit = REBUILD[k].find(([f]) => exists(path.join(path.dirname(d), f)));
+  return hit ? `Can be rebuilt: ${hit[0]} is next to it (run \`${hit[1]}\`).` : k === 'venv' ? 'No lockfile or requirements file next to it: deleting it loses the packages in this environment.' : 'No package.json next to it: check before deleting.'; };
+const baseName = (d) => path.basename(path.dirname(d)), dupe = (d) => dirs.filter((x) => baseName(x) === baseName(d) && x !== d).length > 0;
 data.projects = dirs.filter((d) => ds[d]).map((d) => ({
-  id: 'proj-' + d, project: path.basename(path.dirname(d)), name: `${path.basename(path.dirname(d))} · ${path.basename(d)}`, group: 'Projects', path: path.dirname(d).replace(H, '~'),
-  kind: path.basename(d), bytes: ds[d], mtime: (() => { try { return fs.statSync(path.dirname(d)).mtimeMs; } catch { return 0; } })(), ...((level) => ({ level, action: delOr(level, d), cmd: show(delOr(level, d)) }))(d.endsWith('.venv') || recent(d) ? 'caution' : 'safe'),
+  id: 'proj-' + d, project: dupe(d) ? `${path.basename(path.dirname(path.dirname(d)))}/${baseName(d)}` : baseName(d), name: `${baseName(d)} · ${path.basename(d)}`, group: 'Projects', path: path.dirname(d).replace(H, '~'),
+  kind: /\/\.?venv[^/]*$/.test(d) ? '.venv' : path.basename(d), folder: path.basename(d), note: rebuildNote(d) || undefined, bytes: ds[d], mtime: (() => { try { return fs.statSync(path.dirname(d)).mtimeMs; } catch { return 0; } })(), ...((level) => ({ level, action: delOr(level, d), cmd: show(delOr(level, d)) }))(/\/\.?venv[^/]*$/.test(d) || recent(d) ? 'caution' : 'safe'),
 })).sort((a, b) => b.bytes - a.bytes);
+const covered2 = cacheDefs.map((x) => x[3]);
+const mfiles = ((await modelFind) || '').split('\n').filter(Boolean).filter((f) => !covered2.some((c) => f.startsWith(c + '/')) && !f.startsWith(here));
+const mby = new Map(); for (const f of mfiles) { let b = 0; try { b = fs.statSync(f).size; } catch {} if (b) (mby.get(path.dirname(f)) || mby.set(path.dirname(f), []).get(path.dirname(f))).push([f, b]); }
+data.caches.push(...[...mby].map(([d, fs2]) => ({ id: 'model-' + d, name: `${path.basename(d)} · ${fs2.length} model file${fs2.length > 1 ? 's' : ''}`, group: 'Models', path: tilde(d),
+  bytes: fs2.reduce((t, [, b]) => t + b, 0), level: 'caution', note: `Model weights (${fs2.map(([f]) => path.extname(f).slice(1)).filter((v, i, a) => a.indexOf(v) === i).join(', ')}) outside the usual model caches. They go to the Trash; the folder stays.`,
+  action: toTrash(...fs2.map(([f]) => f)), cmd: show(toTrash(...fs2.map(([f]) => f))) })));
 data.vitest = vit.map((d) => ({ id: 'vitest-' + d, project: path.basename(path.dirname(path.dirname(d).replace(/\/node_modules$/, ''))) || d, group: 'Testing', level: 'safe', path: d.replace(H, '~'), bytes: ds[d] || 0, action: del(d), cmd: `rm -rf ${q(d)}` }));
 
 mark('hidden');
@@ -711,19 +753,20 @@ mark('hidden');
 // Seen on one Mac in one day: a 104 GB local database, a 39 GB VM disk, an 11.5 GB AI app VM, 6 GB of unknown ~/.cache folders.
 data.hidden = [];
 const hid = (o) => { if (o.bytes > 0) data.hidden.push(o); };
-const fmtB = (b) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (b >= 100 || !i ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i]; };
+const fmtB = (b) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return (b >= 100 || !i ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i]; };
 const atLeast = (n) => (FIXTURE ? 1 : n); // size floors; the test fixture uses tiny files
 const mtimeOf = (d) => { let t = 0; try { t = fs.statSync(d).mtimeMs; } catch {} for (const e of ls(d).slice(0, 300)) { try { t = Math.max(t, fs.statSync(path.join(d, e.name)).mtimeMs); } catch {} } return t; };
 const daysAgo = (t) => (t ? Math.floor((Date.now() - t) / 864e5) : null);
 
 // Local databases (Homebrew). Never deleted as files: that breaks the server. MySQL ones are dropped through the mysql client.
+const MYSQL = [...byPid.values()].some((m) => /mariadbd/.test(m[6])) || exists('/opt/homebrew/opt/mariadb') ? 'MariaDB' : 'MySQL';
 for (const v of (FIXTURE ? [L('brew/var')] : ['/opt/homebrew/var', '/usr/local/var']).filter(exists)) {
   const my = path.join(v, 'mysql');
   const dbs = ls(my).filter((e) => e.isDirectory() && !/^(mysql|sys|performance_schema|information_schema|#.*)$/.test(e.name)).map((e) => path.join(my, e.name));
   const dz = await sizes(dbs);
   for (const d of dbs.filter((d) => dz[d] > atLeast(20e6))) {
     const name = path.basename(d).replace(/@([0-9a-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); // MySQL writes "-" as @002d
-    hid({ id: 'db-mysql-' + name, group: 'Local Databases', name: `MySQL · ${name}`, path: tilde(d), bytes: dz[d], level: 'caution', lastUsed: daysAgo(mtimeOf(d)),
+    hid({ id: 'db-mysql-' + name, group: 'Local Databases', name: `${MYSQL} · ${name}`, path: tilde(d), bytes: dz[d], level: 'caution', lastUsed: daysAgo(mtimeOf(d)),
       note: 'A database on this Mac, dropped through MySQL itself (deleting its folder would break the server). Permanent: it does not go to the Trash.',
       action: /^[A-Za-z0-9_$-]+$/.test(name) ? tool('mysql', ['-u', 'root', '-e', 'DROP DATABASE `' + name + '`']) : null, cmd: `mysql -u root -e ${q('DROP DATABASE `' + name + '`')}` });
   }
@@ -745,7 +788,16 @@ const vms = [
   ['docker-desktop', 'Docker Desktop disk', L('Library/Containers/com.docker.docker/Data/vms/0/data'), null, 'Docker Desktop VM disk. Prune on the Docker page; Docker Desktop shrinks it over time.'],
 ];
 const vz = await sizes(vms.map((x) => x[2]));
-for (const [id, name, p, action, note] of vms) if (vz[p] > atLeast(1e9)) hid({ id: 'vm-' + id, group: 'VM Disks', name, path: tilde(p), bytes: vz[p], level: 'safe', note, action, cmd: action ? show(action) : '', frees: 'unknown' });
+// inside the Colima VM: bytes in use on its real disks (not tmpfs/overlay), so a trim's gain can be estimated
+const colimaUsed = colimaUp && !FIXTURE ? (run('colima', ['ssh', '--', 'df', '-B1', '-x', 'tmpfs', '-x', 'devtmpfs', '-x', 'overlay', '-x', 'squashfs', '--output=used,source'], 10000) || '')
+  .split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter(([u, src]) => +u && /^\/dev\//.test(src || '')).reduce((m, [u, src]) => m.set(src, +u), new Map()) : null;
+for (const [id, name, p, action, note] of vms) if (vz[p] > atLeast(1e9)) {
+  const inside = id === 'colima' && colimaUsed?.size ? [...colimaUsed.values()].reduce((a, b) => a + b, 0) : 0;
+  const est = inside ? Math.max(0, vz[p] - inside) : 0; // ponytail: disk files minus used blocks; the real gain is a little less (filesystem overhead)
+  hid({ id: 'vm-' + id, group: 'VM Disks', name, path: tilde(p), bytes: inside ? est : vz[p], level: 'safe', action, cmd: action ? show(action) : '', runLast: id === 'colima',
+    note: inside ? `About ${fmtB(est)} can come back: the VM's disk takes ${fmtB(vz[p])} on your Mac and ${fmtB(inside)} is in use inside it. Remove unused Docker images and volumes first, then reclaim.` : note,
+    ...(inside ? { diskBytes: vz[p] } : { frees: 'unknown' }) });
+}
 
 // AI app sandboxes: VMs and runtimes AI desktop apps download.
 const boxes = [
@@ -832,7 +884,7 @@ if (!FIXTURE && !LINUX) {
     const p = x.path.replace(/^~/, H), name = path.basename(p);
     if (!PLAIN_PLIST.test(p)) continue;
     data.system.push({ id: 'sys-startup-' + name, group: 'Startup Items', name: `${x.name} (app is gone)`, path: p, bytes: (() => { try { return fs.statSync(p).size; } catch { return 0; } })(), level: 'caution',
-      note: `Starts with your Mac for everyone, but its program ${x.program} no longer exists. It's moved to your Trash.`, action: admin('startup', { path: p }), cmd: `sudo launchctl bootout system ${q(p)}; sudo mv ${q(p)} ~/.Trash/` });
+      note: `Starts with your Mac for everyone, but its program ${x.program} no longer exists. Removing it moves the file to your Trash.`, action: admin('startup', { path: p }), cmd: `${bootout(p)}; sudo mv ${q(p)} ~/.Trash/` });
   }
 }
 

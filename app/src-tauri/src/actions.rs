@@ -205,7 +205,8 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 return Err(format!("Not one of your startup items: {path}"));
             }
             let uid = exec(Command::new("/usr/bin/id").arg("-u"))?;
-            exec(Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{}", uid.trim())).arg(&p))?;
+            // not loaded right now is fine: the file still goes, so it won't start next time
+            let _ = exec(Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{}", uid.trim())).arg(&p));
             let name = p.file_name().ok_or("No file name")?;
             std::fs::rename(&p, home.join(".Trash").join(name)).map_err(|e| e.to_string())?;
             Ok(String::new())

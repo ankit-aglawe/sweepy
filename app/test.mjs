@@ -7,8 +7,9 @@ const helpers = src.slice(src.indexOf('const esc'), src.indexOf('const ago'));
 const { esc, fmt, parseSize, secs } = new Function(helpers + '; return { esc, fmt, parseSize, secs };')();
 
 assert.equal(fmt(0), '0 B');
-assert.equal(fmt(1536), '1.5 KB');
-assert.equal(fmt(5 * 1024 ** 3), '5.0 GB');
+assert.equal(fmt(1500), '1.5 KB'); // decimal units, like Finder and Docker
+assert.equal(fmt(5e9), '5.0 GB');
+assert.equal(fmt(parseSize('2.3GB')), '2.3 GB'); // Docker's sizes read back the same
 assert.equal(parseSize('2.3GB'), 2.3e9);
 assert.equal(parseSize('512kB'), 512e3);
 assert.equal(parseSize('1.2GB (40%)'), 1.2e9);
