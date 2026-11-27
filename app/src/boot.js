@@ -9,13 +9,16 @@ window.osWords = (s) => !BOOT_LINUX || typeof s !== 'string' ? s : s
   .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, 'Files').replace(/Keychain/g, 'keyring').replace(/macOS/g, 'Linux').replace(/\bMac\b/g, 'Linux');
 // theme now, not when app.js runs: the page stays hidden until the app has drawn (html.ready), but the background shows
 try { const th = localStorage.getItem('sweepy-theme'); document.documentElement.dataset.theme = !th || th === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch {}
-const bootReady = () => document.documentElement.classList.add('ready');
+// .ready shows the page; the Mac window itself starts hidden and is shown here, after the theme is set, so it never flashes white
+const bootReady = () => { document.documentElement.classList.add('ready'); window.__TAURI__?.window?.getCurrentWindow().show().catch(() => {}); };
 (async () => {
   const t = window.__TAURI__;
   if (!t) { bootReady(); document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in the sweepy-website folder next to this repo.'; return; }
   let j = null;
   try { j = await t.core.invoke('load_scan'); } catch (e) { console.warn(e); }
-  try { if (j && JSON.parse(j).v !== 16) j = null; } catch { j = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
+  let scan = null; // parsed once: the scan is a few MB, and the page stays hidden until it has drawn
+  try { scan = j && JSON.parse(j); if (scan && scan.v !== 16) scan = null; } catch { scan = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
+  if (!scan) j = null;
   if (!j) {
     const o = document.getElementById('first-scan');
     // theme and language before app.js loads, so the first screen already looks right
@@ -42,6 +45,6 @@ const bootReady = () => document.documentElement.classList.add('ready');
     }
     o.hidden = true;
   }
-  window.SCAN = JSON.parse(j);
+  window.SCAN = scan || JSON.parse(j);
   const s = document.createElement('script'); s.src = '/app.js'; s.onload = s.onerror = bootReady; document.body.append(s); // shown even if app.js throws
 })();

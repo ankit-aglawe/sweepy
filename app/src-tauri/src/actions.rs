@@ -45,7 +45,7 @@ pub fn offered(scan: &Value) -> Vec<Action> {
         match v {
             Value::Object(m) => {
                 if m.get("kind").and_then(Value::as_str).map_or(false, |k| KINDS.contains(&k)) {
-                    if let Ok(a) = serde_json::from_value::<Action>(v.clone()) {
+                    if let Ok(a) = Action::deserialize(v) { // reads the JSON in place, no copy
                         out.push(a);
                     }
                 }
@@ -132,7 +132,7 @@ fn prune(dir: &Path, cutoff: std::time::SystemTime) -> Result<usize, String> {
     Ok(n)
 }
 
-fn which(bin: &str, path_env: &str) -> Option<PathBuf> {
+pub fn which(bin: &str, path_env: &str) -> Option<PathBuf> {
     path_env.split(':').map(|d| Path::new(d).join(bin)).find(|p| p.is_file())
 }
 
@@ -166,11 +166,24 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
         }
         Action::Kill { pid, started } => {
             // the scan may be hours old: make sure this PID is still the same process (same start time)
-            let now = exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap_or_default();
-            if started.trim().is_empty() || now.split_whitespace().collect::<Vec<_>>().join(" ") != started.trim() {
-                return Err("That process has changed or ended since the scan. Rescan first.".into());
+            let start_of = |pid: u32| exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+            if started.trim().is_empty() {
+                return Err("No start time for this process. Rescan first.".into());
             }
-            exec(Command::new("/bin/kill").arg(pid.to_string()))
+            let now = start_of(*pid);
+            if now.is_empty() {
+                return Ok("It had already stopped.".into()); // what the person wanted
+            }
+            if now != started.trim() {
+                return Err("That PID now belongs to a different process. Rescan first.".into());
+            }
+            exec(Command::new("/bin/kill").arg(pid.to_string()))?;
+            // kill only asks; give it up to 3 s to exit, so Sweepy doesn't report a stop that didn't happen
+            for _ in 0..30 {
+                if start_of(*pid) != started.trim() { return Ok(String::new()); }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err("Asked it to stop, but it's still running. Quit it from its own window or terminal.".into())
         }
         Action::Tool { bin, args, cwd } => {
             if !TOOLS.contains(&bin.as_str()) {
@@ -207,8 +220,7 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
             let uid = exec(Command::new("/usr/bin/id").arg("-u"))?;
             // not loaded right now is fine: the file still goes, so it won't start next time
             let _ = exec(Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{}", uid.trim())).arg(&p));
-            let name = p.file_name().ok_or("No file name")?;
-            std::fs::rename(&p, home.join(".Trash").join(name)).map_err(|e| e.to_string())?;
+            to_trash(&[p])?; // the Trash renames on a name clash; a plain move into ~/.Trash would overwrite
             Ok(String::new())
         }
         Action::Reveal { path } => {
@@ -270,8 +282,10 @@ pub fn admin_line_mac(a: &Action, home: &Path, uid: &str) -> Result<String, Stri
             if !h.starts_with("/Users/") || !h[7..].chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) || !uid.chars().all(|c| c.is_ascii_digit()) {
                 return Err("Unexpected home folder or user id".into());
             }
+            // never overwrite something already in the Trash: a second copy gets the time in its name
             let dest = format!("{h}/.Trash/{name}");
-            format!("launchctl bootout system '{p}' 2>/dev/null; launchctl bootout gui/{uid} '{p}' 2>/dev/null; mv '{p}' '{dest}' && chown {uid} '{dest}'")
+            let alt = format!("{h}/.Trash/{}-{}.plist", name.trim_end_matches(".plist"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
+            format!("launchctl bootout system '{p}' 2>/dev/null; launchctl bootout gui/{uid} '{p}' 2>/dev/null; d='{dest}'; [ -e \"$d\" ] && d='{alt}'; mv '{p}' \"$d\" && chown {uid} \"$d\"")
         }
         _ => return Err(format!("Unknown system job: {task}")),
     })
@@ -445,7 +459,8 @@ mod tests {
         assert!(admin_line_mac(&job("library-caches", None), &h, "501").unwrap().starts_with("find /Library/Caches"));
         assert!(admin_line_mac(&job("rm -rf /", None), &h, "501").is_err(), "only named jobs");
         let ok = admin_line_mac(&job("startup", Some("/Library/LaunchDaemons/com.example.helper.plist")), &h, "501").unwrap();
-        assert!(ok.contains("mv '/Library/LaunchDaemons/com.example.helper.plist' '/Users/you/.Trash/com.example.helper.plist' && chown 501"));
+        assert!(ok.contains("d='/Users/you/.Trash/com.example.helper.plist'; [ -e \"$d\" ] && d='/Users/you/.Trash/com.example.helper-"), "{ok}");
+        assert!(ok.contains("mv '/Library/LaunchDaemons/com.example.helper.plist' \"$d\" && chown 501 \"$d\""), "{ok}");
         for bad in ["/Library/LaunchDaemons/../../etc/x.plist", "/Library/LaunchDaemons/x'; rm -rf ~; '.plist", "/etc/hosts", "/Library/LaunchDaemons/x.sh", "/Library/LaunchDaemons/sub/x.plist"] {
             assert!(admin_line_mac(&job("startup", Some(bad)), &h, "501").is_err(), "{bad}");
         }
@@ -484,7 +499,13 @@ mod tests {
     fn kill_refuses_a_pid_that_now_runs_something_else() {
         // this test process started now, not in 2001
         let a = Action::Kill { pid: std::process::id(), started: "Mon Jan  1 00:00:00 2001".into() };
-        assert!(run(&a, Path::new("/"), "").unwrap_err().contains("changed"));
+        assert!(run(&a, Path::new("/"), "").unwrap_err().contains("different process"));
+        // a process that has already exited counts as stopped
+        let gone = Command::new("/usr/bin/true").spawn().unwrap();
+        let pid = gone.id();
+        let _ = gone.wait_with_output();
+        let a = Action::Kill { pid, started: "Mon Jan  1 00:00:00 2001".into() };
+        assert_eq!(run(&a, Path::new("/"), "").unwrap(), "It had already stopped.");
         let a = Action::Kill { pid: std::process::id(), started: String::new() };
         assert!(run(&a, Path::new("/"), "").is_err(), "no start time, no kill");
     }

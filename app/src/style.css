@@ -810,7 +810,8 @@ select.set-in:hover{color:var(--ink)}
 .split-list{container-type:inline-size}
 @container (max-width:380px){.split-list li{grid-template-columns:10px 1fr auto;gap:6px}.split-list .pc{display:none}}
 :root[data-theme=dark] .glyph{background:color-mix(in srgb,currentColor 18%,transparent)!important}
-:root[data-theme=dark] :is(.emo:has(.hlogo),.tp-logo:has(.bi)){background:#ecebf1} /* brand logos are drawn for light backgrounds */
+/* dark mode: logos sit on the dark tile; one-colour (black) logos turn light, coloured ones stay as they are */
+:root[data-theme=dark] .bi:not([src*="-color"]){filter:invert(1) brightness(.92)}
 :root[data-theme=dark] .tpill.on .tp-warn{background:#fff1dc;color:#c87400}
 :root[data-theme=dark] .safety li.risky{color:#ff8f86}
 :root[data-theme=dark] .pop-menu{background:var(--soft);border:1px solid var(--line);box-shadow:0 16px 32px -8px rgba(0,0,0,.6)} /* card-coloured menus vanish on dark cards */
@@ -821,6 +822,7 @@ select.set-in:hover{color:var(--ink)}
 .app-card.wide .app-lines{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
 @media (max-width:900px){.app-card.wide .app-lines{grid-template-columns:1fr}}
 .app-h{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.app-h .emo{width:44px;height:44px;border-radius:13px;background:var(--soft);display:grid;place-items:center;flex:none}.app-h .hlogo .bi{width:26px;height:26px}
 .app-h .main{flex:1;min-width:0}.app-h .main b{display:block;font-size:17px;font-weight:600}.app-h .main small{display:block;color:var(--muted);font-size:12px}
 .app-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .al-ic{width:32px;height:32px;border-radius:10px;background:var(--soft);display:grid;place-items:center;flex:none;font-size:15px}

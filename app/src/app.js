@@ -1237,6 +1237,7 @@ $('#scanned').textContent = 'Scanned ' + new Date(S.scannedAt).toLocaleString([]
 const todo = cleanables.filter((c) => c.bytes > 100e6).length + forgotten.length;
 render();
 document.documentElement.classList.add('ready');
+window.__TAURI__?.window?.getCurrentWindow().show().catch(() => {}); // the window starts hidden until the page has drawn
 // just reloaded after a clean: same scroll, and the result card stays up a few seconds while Mochi celebrates
 try {
   const d = JSON.parse(sessionStorage.getItem('sweepy-done') || 'null');
