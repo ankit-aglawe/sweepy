@@ -795,7 +795,7 @@ for (const v of (FIXTURE ? [L('brew/var')] : ['/opt/homebrew/var', '/usr/local/v
 // VM disks. Docker on a Mac runs inside a Linux VM whose disk only grows; after pruning images, a trim hands the space back.
 const colimaUp = /^default\s+Running/m.test(run('colima', ['list'], 5000) || ''); // `colima status` prints to stderr
 const vms = [
-  ['colima', 'Colima VM disk', L('.colima'), colimaUp ? tool('colima', ['ssh', '--', 'sudo', 'fstrim', '-a']) : null,
+  ['colima', 'Docker VM (Colima)', L('.colima'), colimaUp ? tool('colima', ['ssh', '--', 'sudo', 'fstrim', '-a']) : null,
     colimaUp ? 'Docker runs in this VM. Remove unused images on the Docker page first, then reclaim: gives the freed space back to macOS (seen: 40 GB → 17 GB).' : 'Docker runs in this VM. Start Colima to reclaim space from it.'],
   ['lima', 'Lima VM disks', L('.lima'), null, 'Linux VMs. Remove ones you no longer use with `limactl delete <name>`.'],
   ['orbstack', 'OrbStack data', L('Library/Group Containers/HUAQ24HBR6.dev.orbstack/data'), null, 'OrbStack containers and machines. Clean up inside OrbStack.'],
@@ -809,8 +809,8 @@ const colimaUsed = colimaUp && !FIXTURE ? (run('colima', ['ssh', '--', 'df', '-B
 for (const [id, name, p, action, note] of vms) if (vz[p] > atLeast(1e9)) {
   const inside = id === 'colima' && colimaUsed?.size ? [...colimaUsed.values()].reduce((a, b) => a + b, 0) : 0;
   const est = inside ? Math.max(0, vz[p] - inside) : 0; // ponytail: disk files minus used blocks; the real gain is a little less (filesystem overhead)
-  hid({ id: 'vm-' + id, group: 'VM Disks', name, path: tilde(p), bytes: inside ? est : vz[p], level: 'safe', action, cmd: action ? show(action) : '', runLast: id === 'colima',
-    note: inside ? `About ${fmtB(est)} can come back: the VM's disk takes ${fmtB(vz[p])} on your Mac and ${fmtB(inside)} is in use inside it. Remove unused Docker images and volumes first, then reclaim.` : note,
+  hid({ id: 'vm-' + id, group: 'VM Disks', name: inside ? 'Empty space in the Docker VM (Colima)' : name, path: tilde(p), bytes: inside ? est : vz[p], level: 'safe', action, cmd: action ? show(action) : '', runLast: id === 'colima',
+    note: inside ? `Docker keeps your images, containers and volumes in this VM. Its disk takes ${fmtB(vz[p])} on your Mac but only ${fmtB(inside)} is in use, so about ${fmtB(est)} is empty space macOS can have back. Nothing inside is deleted. Remove unused Docker images and volumes first to free more.` : note,
     ...(inside ? { diskBytes: vz[p] } : { frees: 'unknown' }) });
 }
 

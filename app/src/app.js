@@ -557,6 +557,9 @@ const fileOf = (x) => x.kind === 'skill' ? { path: x.path + '/SKILL.md', label: 
   : (x.kind === 'agent' || x.kind === 'command') ? { path: x.path, label: x.path.split('/').pop() }
   : x.kind === 'plugin' ? { path: x.path + '/.claude-plugin/plugin.json', label: 'plugin.json' } : { path: null, label: 'Configuration' };
 let itemDoc = null;
+// code colours (Dracula): one pass over the raw text, each piece escaped. No lookbehind: older Safari (macOS 13) can't parse it.
+const HL = /(\/\/[^\n]*|#[ \t][^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(\d+(?:\.\d+)?)\b|\b(const|let|var|function|return|if|else|for|while|import|from|export|async|await|def|class|new|try|catch|true|false|null|None|True|False)\b|(--[a-zA-Z][\w-]*)|([A-Za-z_$][\w$]*)(?=\()/g;
+const hl = (s) => { let out = '', i = 0; for (const m of s.matchAll(HL)) { const c = m[1] ? (/^(\/\/|#)/.test(m[1]) ? 'c' : 's') : m[2] ? 'n' : m[3] ? 'k' : m[4] ? 'f' : 'fn'; out += esc(s.slice(i, m.index)) + `<span class="hl-${c}">${esc(m[0])}</span>`; i = m.index + m[0].length; } return out + esc(s.slice(i)); };
 function renderMd(src) {
   let fm = '';
   const m = src.match(/^---\n([\s\S]*?)\n---\n?/);
@@ -566,14 +569,14 @@ function renderMd(src) {
   }
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const out = []; let list = null, code = null, para = [];
+  const out = [], stack = []; let code = null, para = []; // stack: open lists, innermost last, each { t: 'ul'|'ol', ind }
   const endPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
-  const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const endList = () => { while (stack.length) out.push(`</li></${stack.pop().t}>`); };
   const lines = src.split('\n');
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (code !== null) { if (/^\s*```/.test(line)) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; } else code.push(line); continue; }
+    if (code !== null) { if (/^\s*```/.test(line)) { out.push(`<pre><code>${hl(code.join('\n'))}</code></pre>`); code = null; } else code.push(line); continue; }
     if (/^\s*```/.test(line)) { endPara(); endList(); code = []; continue; }
     // a pipe table: header row, then a |---|:---:| row, then body rows
     if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
@@ -589,13 +592,23 @@ function renderMd(src) {
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { endPara(); endList(); out.push('<hr>'); continue; }
     const h = line.match(/^(#{1,4})\s+(.*)/);
     if (h) { endPara(); endList(); out.push(`<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`); continue; }
-    const li = line.match(/^\s*([-*]|\d+\.)\s+(.*)/);
-    if (li) { endPara(); const t = /\d/.test(li[1]) ? 'ol' : 'ul'; if (list !== t) { endList(); out.push(`<${t}>`); list = t; } out.push(`<li>${inline(li[2])}</li>`); continue; }
-    if (!line.trim()) { endPara(); endList(); continue; }
+    // lists nest by indentation, and a numbered list keeps counting across the bullets and blank lines inside it
+    const li = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)/);
+    if (li) {
+      endPara();
+      const ind = li[1].replace(/\t/g, '    ').length, t = /\d/.test(li[2]) ? 'ol' : 'ul', n = parseInt(li[2], 10);
+      while (stack.length && stack.at(-1).ind > ind) out.push(`</li></${stack.pop().t}>`);
+      if (stack.length && stack.at(-1).ind === ind && stack.at(-1).t !== t) out.push(`</li></${stack.pop().t}>`);
+      if (!stack.length || stack.at(-1).ind < ind) { out.push(`<${t}${t === 'ol' && n > 1 ? ` start="${n}"` : ''}>`); stack.push({ t, ind }); }
+      else out.push('</li>');
+      out.push(`<li>${inline(li[3])}`); continue;
+    }
+    if (!line.trim()) { endPara(); const next = lines.slice(i + 1).find((l) => l.trim()); if (!next || !/^\s*([-*]|\d+\.)\s|^\s{2,}\S/.test(next)) endList(); continue; }
+    if (stack.length && /^\s{2,}\S/.test(line)) { out.push(`<p>${inline(line.trim())}</p>`); continue; } // an indented line under a list item belongs to it
     if (/^>\s?/.test(line)) { endPara(); endList(); out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`); continue; }
     endList(); para.push(line.trim());
   }
-  if (code !== null) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  if (code !== null) out.push(`<pre><code>${hl(code.join('\n'))}</code></pre>`);
   endPara(); endList();
   return fm + out.join('');
 }
@@ -635,7 +648,7 @@ async function loadItemFile(id) {
 }
 function showDoc() {
   const d = $('#doc'); if (!d || !itemDoc) return;
-  d.innerHTML = itemDoc.path && /\.md$/.test(itemDoc.path) ? renderMd(itemDoc.text) || '<p class="muted">Empty file.</p>' : `<pre>${esc(itemDoc.text) || 'Nothing to show.'}</pre>`;
+  d.innerHTML = itemDoc.path && /\.md$/.test(itemDoc.path) ? renderMd(itemDoc.text) || '<p class="muted">Empty file.</p>' : `<pre class="code">${hl(itemDoc.text) || 'Nothing to show.'}</pre>`;
   const eb = $('[data-edit]'); if (eb) eb.hidden = false;
 }
 document.addEventListener('click', async (e) => {
@@ -781,7 +794,7 @@ function renderPage() {
   const [id, sub] = route.split('/');
   const tab = TABS.find((t) => t[0] === id) || TABS[0];
   if (pendingQ !== null) $('#q').value = pendingQ;
-  else if (current && current !== tab[0]) $('#q').value = ''; // a search left over from another page would hide everything
+  else if (itemId || (current && current !== tab[0])) $('#q').value = ''; // a search left over from another page would hide everything; opening a result starts fresh
   pendingQ = null;
   current = tab[0];
   $('#settings').classList.toggle('on', current === 'settings');
@@ -855,17 +868,21 @@ const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : x.group === 'Ports' 
 const pageBase = (h) => (h.startsWith('item=') ? pageOf(AI_BY_ID.get(h.slice(5)) || {}) : h.split('/')[0]);
 function filter() {
   const q = $('#q').value.trim().toLowerCase();
-  const els = [...document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li')].filter((el) => !el.closest('.q-res'));
-  els.forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q)));
+  const detail = location.hash.startsWith('#item='); // one add-on's page: its facts aren't results, so search everything instead
+  const hit = (x) => !!x && [x.name, x.path, x.group, x.kind, x.folder, x.full, x.description, x.target].some((v) => String(v || '').toLowerCase().includes(q));
+  const els = detail ? [] : [...document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li')].filter((el) => !el.closest('.q-res'));
+  const dataOf = (el) => { const id = el.querySelector('[data-id]')?.dataset.id || el.dataset.open || el.dataset.href?.replace(/^item=/, ''); return id && (REG.get(id) || AI_BY_ID.get(decodeURIComponent(id))); };
+  els.forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q) && !hit(dataOf(el)))); // a skill's description counts even when the row doesn't show it
   $('#view .q-res')?.remove();
   if (!q) return;
   // search covers every page, not just this one: matches elsewhere link to where they live
   const ports = [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, group: 'Ports', name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, path: o.cmd }));
-  const seen = new Set(), hits = [...REG.values(), ...AI_ALL, ...ports].filter((x) => [x.name, x.path, x.group, x.kind, x.folder, x.full].some((v) => String(v || '').toLowerCase().includes(q)))
-    .map((x) => ({ x, href: hrefOf(x) })).filter(({ x, href }) => pageBase(href) !== current && !seen.has(x.id) && seen.add(x.id))
+  const here = detail ? decodeURIComponent(location.hash.slice(6)) : null;
+  const seen = new Set(), hits = [...REG.values(), ...AI_ALL, ...ports].filter(hit)
+    .map((x) => ({ x, href: hrefOf(x) })).filter(({ x, href }) => (detail ? x.id !== here : pageBase(href) !== current) && !seen.has(x.id) && seen.add(x.id))
     .sort((a, b) => known(b.x) - known(a.x)); // biggest space first; processes and add-ons after
   const place = (h) => TABS.find((tb) => tb[0] === pageBase(h))?.[1] || '';
-  const html = hits.length ? card(`${t('Elsewhere in Sweepy') || 'Elsewhere in Sweepy'} <small>${hits.length}</small>`, `<ul class="list">${hits.slice(0, 8).map(({ x, href }) => row(x, { check: false, href,
+  const html = hits.length ? card(`${detail ? t('Results') || 'Results' : t('Elsewhere in Sweepy') || 'Elsewhere in Sweepy'} <small>${hits.length}</small>`, `<ul class="list">${hits.slice(0, 8).map(({ x, href }) => row(x, { check: false, href,
       sub: [place(href), x.group].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '), right: x.bytes ? `<span class="size">${sz(x)}</span>` : '' })).join('')}</ul>`, { cls: 'q-res', icon: svg('search', 16) })
     : els.some((el) => !el.classList.contains('hide')) ? '' : `<section class="card q-res">${empty('🔍', `${t('Nothing matches') || 'Nothing matches'} “${esc($('#q').value.trim())}”`)}</section>`;
   $('#view').insertAdjacentHTML('afterbegin', html);
@@ -886,6 +903,8 @@ function renderPlan() {
   const by = {};
   plan.forEach((i) => (by[i.group || 'Other'] ||= []).push(i));
   const sum = (l) => l.reduce((a, i) => a + (i.frees === 'unknown' ? 0 : i.bytes || 0), 0); // a VM trim frees an unknown amount
+  // nothing ticked in a category: show what it holds, greyed, rather than "0 B"; the plan total counts only ticked items
+  const amt = (on) => sum(on) || !on.some((i) => i.frees === 'unknown') ? fmt(sum(on)) : 'up to ' + fmt(on.reduce((t, i) => t + i.bytes, 0));
   const chosen = plan.filter((i) => planSel.has(i.id)), tot = sum(chosen);
   $('#dlg-size').textContent = tot ? fmt(tot) : chosen.length ? `${chosen.length} items` : '';
   // categories Smart Clean picks from come first, then the ones that need a look; biggest first in each.
@@ -896,7 +915,7 @@ function renderPlan() {
     return `<li class="plan-g"><details><summary>
         <input type="checkbox" class="tick" data-pg="${esc(g)}" ${n === l.length ? 'checked' : ''} aria-label="Select all ${esc(g)}">
         <span class="emo">${EMO[g] || '⚙️'}</span><span class="main"><b>${esc(g)}</b><small>${n} of ${l.length} selected${l.some(perm) ? ' · some are permanent' : l.some((i) => i.level === 'caution') ? ' · some need a look' : ''}</small></span>
-        <span class="size">${((on) => sum(on) || !on.some((i) => i.frees === 'unknown') ? fmt(sum(on)) : 'up to ' + fmt(on.reduce((t, i) => t + i.bytes, 0)))(l.filter((i) => planSel.has(i.id)))}${n && n < l.length ? `<small class="muted"> of ${fmt(sum(l))}</small>` : ''}</span><span class="chev">›</span></summary>
+        <span class="size">${n ? amt(l.filter((i) => planSel.has(i.id))) + (n < l.length ? `<small class="muted"> of ${amt(l)}</small>` : '') : `<span class="muted">${amt(l)}</span>`}</span><span class="chev">›</span></summary>
       <ul>${l.map((i) => `<li><label><input type="checkbox" class="tick" data-pi="${esc(i.id)}" ${planSel.has(i.id) ? 'checked' : ''}> <span>${esc(i.name)} ${levelTag(i)}</span></label><b>${i.bytes ? sz(i) : ''}</b></li>`).join('')}</ul></details></li>`;
   }).join('') || '<li>Nothing to clean</li>';
   // keep the "some" state visible on category boxes
@@ -1025,7 +1044,9 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
   txt.textContent = (trashed ? `${fmt(trashed)} moved to the Trash: empty it to get that space back. ` : '')
     + (failed.length ? `${failed.length} couldn't be cleaned. ` : '') + 'Updating the numbers…';
   try { await APP.invoke('rescan'); } catch {}
-  setTimeout(() => location.reload(), trashed ? 3500 : 0);
+  // the reload picks up the new scan; the page stays hidden until it has drawn, and this card carries over, so nothing flickers
+  try { sessionStorage.setItem('sweepy-done', JSON.stringify({ t: ttl.textContent, x: txt.textContent.replace('Updating the numbers…', '').trim(), y: $('.content')?.scrollTop || 0, long: !!trashed })); } catch {}
+  location.reload();
 }
 // Clean these ids. Nothing is deleted before the person sees the plan (BRAND.md §10):
 // the plan's "Clean" button is the only caller of runClean.
@@ -1061,6 +1082,9 @@ $('#rescan').addEventListener('click', async (e) => {
   catch (err) { $('#scanned').textContent = String(err).slice(0, 80); b.classList.remove('spin'); b.disabled = false; }
 });
 $('#q').addEventListener('input', filter);
+// ⌘K or ⌘F jumps to search from anywhere; Esc clears it
+document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#q').value) { e.preventDefault(); e.stopPropagation(); $('#q').value = ''; filter(); } });
 // ---------- Settings page: the gear in the top-right corner, or ⌘, ----------
 // the bundled CLI (one program, no Node needed); the app swaps in its real location
 let CLI = '/Applications/Sweepy.app/Contents/MacOS/sweepy-cli';
@@ -1212,3 +1236,16 @@ const hr = new Date().getHours();
 $('#scanned').textContent = 'Scanned ' + new Date(S.scannedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const todo = cleanables.filter((c) => c.bytes > 100e6).length + forgotten.length;
 render();
+document.documentElement.classList.add('ready');
+// just reloaded after a clean: same scroll, and the result card stays up a few seconds while Mochi celebrates
+try {
+  const d = JSON.parse(sessionStorage.getItem('sweepy-done') || 'null');
+  if (d) {
+    sessionStorage.removeItem('sweepy-done');
+    if ($('.content')) $('.content').scrollTop = d.y;
+    const ov = $('#progress');
+    $('#pg-title').textContent = d.t; $('#pg-text').textContent = d.x || 'The numbers are up to date.'; $('#pg-fill').style.width = '100%';
+    ov.classList.add('done'); ov.hidden = false;
+    setTimeout(() => { ov.hidden = true; ov.classList.remove('done'); }, d.long ? 7000 : 4000);
+  }
+} catch {}

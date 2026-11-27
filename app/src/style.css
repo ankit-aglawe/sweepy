@@ -90,6 +90,9 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .hello p b{font-size:16px}
 .search{flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:9999px;height:44px;padding:0 16px;color:var(--muted);min-width:0}
 .search input{flex:1;border:0;outline:0;font:inherit;font-size:13px;background:none;min-width:0;color:var(--ink)}
+.search{transition:box-shadow .15s}.search:focus-within{box-shadow:0 0 0 2px var(--purple-soft)!important}
+.q-kbd{font:600 11px/1 inherit;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:4px 6px;flex:none}
+.search:focus-within .q-kbd,#q:not(:placeholder-shown)+.q-kbd{display:none}
 .me{display:flex;align-items:center;gap:10px;flex:none}
 .pill-btn{height:36px;border-radius:9999px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;padding:0 14px;font-size:13px;font-weight:600;white-space:nowrap}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:15px}
@@ -327,8 +330,10 @@ details.more-list[open] summary{display:none}
 .switch input:focus-visible+span{outline:2px solid var(--purple);outline-offset:2px}
 .ilist li{border-bottom:1px solid var(--line)}
 .ilist li:last-child{border-bottom:0}
-.irow{width:100%;border:0;background:none;display:flex;align-items:center;gap:12px;padding:12px 8px;margin:0 -8px;border-radius:14px;text-align:left;min-width:0;box-sizing:content-box}
+/* the hover pill sits inside the list (the list clips anything outside it), so its rounded corners always show */
+.irow{width:100%;border:0;background:none;display:flex;align-items:center;gap:12px;padding:12px 10px;margin:0;border-radius:14px;text-align:left;min-width:0;box-sizing:border-box}
 .irow:hover,.irow:focus-visible{background:var(--soft);outline:none}
+.ilist li:has(.irow:hover,.irow:focus-visible),.ilist li:has(+ li .irow:hover,+ li .irow:focus-visible){border-bottom-color:transparent}
 .irow .main{flex:1;min-width:0}
 .irow .main b{font-weight:600;font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .irow .main small{color:var(--muted);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -508,8 +513,9 @@ html.in-app .topbar{position:sticky;top:0;z-index:20;background:var(--bg);margin
 .md{font-size:14px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere}
 .md h2{font-size:22px;margin:22px 0 8px}.md h3{font-size:18px;margin:20px 0 6px}.md h4,.md h5{font-size:15px;margin:16px 0 6px}
 .md p{margin:0 0 12px}.md ul,.md ol{margin:0 0 12px;padding-left:22px}
+.md li{margin:2px 0}.md li>ul,.md li>ol{margin:4px 0 6px}.md li>p{margin:4px 0}
 .md code{background:var(--soft);border-radius:6px;padding:1px 6px;font:12.5px ui-monospace,Menlo,monospace}
-.md pre{max-height:none;margin:0 0 14px}.md pre code{background:none;padding:0;color:inherit}
+.md pre,pre.code{max-height:none;margin:0 0 14px;white-space:pre;overflow-x:auto;font:12.5px/1.65 ui-monospace,Menlo,monospace;padding:16px 18px;tab-size:2} /* code keeps its own line breaks and scrolls sideways */.md pre code{background:none;padding:0;color:inherit}
 .md blockquote{border-left:3px solid var(--purple-soft);margin:0 0 12px;padding:2px 12px;color:var(--ink-2)}
 .md a{color:var(--purple);text-decoration:underline}
 .fm{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;background:var(--soft);border:1px solid var(--purple-soft);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:13px}
@@ -524,6 +530,19 @@ html.in-app .topbar{position:sticky;top:0;z-index:20;background:var(--bg);margin
 .pg-card{position:fixed;right:24px;bottom:24px;z-index:110;width:340px;display:flex;gap:14px;align-items:center;background:var(--card);border-radius:20px;padding:14px 16px;box-shadow:0 20px 50px -16px rgba(40,20,120,.35);border:1px solid var(--line);animation:slide .22s ease}
 .pg-face{width:40px;height:40px;flex:none}
 .pg-face .mascot-logo{width:40px;height:40px}
+/* nothing shows until the app has drawn (boot.js / app.js add .ready), so a reload after cleaning doesn't flash an empty page */
+html:not(.ready) body{visibility:hidden}
+/* Mochi sweeps while cleaning (with little dust puffs), then hops when it's done */
+.pg-face{position:relative}
+body.cleaning .pg-face .mascot-logo,body.cleaning .brand-mark .mascot-logo{transform-origin:50% 85%;animation:sweep .45s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes sweep{from{transform:rotate(-10deg) scale(1.04,.94)}to{transform:rotate(10deg) scale(1.04,.94)}}
+body.cleaning .pg-face::before,body.cleaning .pg-face::after{content:"";position:absolute;bottom:3px;left:2px;width:7px;height:7px;border-radius:50%;background:#B7A3FF;opacity:0;animation:dust .9s ease-out infinite}
+body.cleaning .pg-face::after{left:auto;right:2px;--dx:12px;animation-delay:.45s}
+@keyframes dust{0%{opacity:.8;transform:none}100%{opacity:0;transform:translate(var(--dx,-12px),-12px) scale(.3)}}
+.pg-card.done{animation:none}
+.pg-card.done .mascot-logo{transform-origin:50% 100%;animation:hop .7s cubic-bezier(.2,.8,.3,1) 2}
+@keyframes hop{30%{transform:translateY(-9px) scale(.94,1.07)}60%{transform:scale(1.08,.92)}}
+@media (prefers-reduced-motion:reduce){body.cleaning .mascot-logo,.pg-card.done .mascot-logo,body.cleaning .pg-face::before,body.cleaning .pg-face::after{animation:none}}
 .pg-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .pg-body b{font-size:14px}
 .pg-body span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -591,7 +610,10 @@ dialog::backdrop{background:rgba(13,12,34,.5)}
 .tick:indeterminate::after{content:"";width:8px;height:2px;background:var(--card);border:0;transform:none}
 .cmd-peek summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--purple);margin-bottom:8px}
 .dlg-list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
-pre{background:#14131f;color:#d9d6ff;border-radius:14px;padding:14px;font-size:11.5px;overflow:auto;max-height:180px;white-space:pre-wrap;word-break:break-all;margin:0}
+/* code and commands use the Dracula palette (draculatheme.com) */
+pre{background:#282a36;color:#f8f8f2;border-radius:14px;padding:14px;font-size:11.5px;overflow:auto;max-height:180px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+pre ::selection{background:#44475a}
+.hl-c{color:#6272a4}.hl-s{color:#f1fa8c}.hl-n{color:#bd93f9}.hl-k{color:#ff79c6}.hl-f{color:#ffb86c}.hl-fn{color:#50fa7b}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 
 /* layout follows the content width (a container query), so it reflows when the sidebar opens or closes */
@@ -705,6 +727,7 @@ a.seg-btn:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 /* view-only Home rows that open their page */
 .go{cursor:pointer;border-radius:12px;transition:background .15s}
 .go:hover,.go:focus-visible{background:var(--soft);outline:none}
+.row.go{padding-left:10px;padding-right:10px}.row.go:is(:hover,:focus-visible),.row:has(+ .row.go:is(:hover,:focus-visible)){border-bottom-color:transparent}
 .go .chev{color:var(--muted);margin-left:8px;font-size:18px;line-height:1}
 .timeline .dot{width:12px;height:12px;border-radius:50%;border:2px solid #d5d3de;background:var(--card);margin:4px 0 0 3px}
 /* Markdown tables and dividers in SKILL.md and agent files */
