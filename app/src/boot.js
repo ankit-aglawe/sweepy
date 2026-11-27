@@ -17,7 +17,7 @@ const bootReady = () => { document.documentElement.classList.add('ready'); windo
   let j = null;
   try { j = await t.core.invoke('load_scan'); } catch (e) { console.warn(e); }
   let scan = null; // parsed once: the scan is a few MB, and the page stays hidden until it has drawn
-  try { scan = j && JSON.parse(j); if (scan && scan.v !== 16) scan = null; } catch { scan = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
+  try { scan = j && JSON.parse(j); if (scan && scan.v !== 17) scan = null; } catch { scan = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
   if (!scan) j = null;
   if (!j) {
     const o = document.getElementById('first-scan');

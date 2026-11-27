@@ -285,6 +285,13 @@ fn open_full_disk_access() -> Result<(), String> {
     Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").status().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// AI Sessions sheet: open a server a session runs (http://localhost:<port>) in the default browser. Only a port number comes in.
+#[tauri::command]
+fn open_port(port: u16) -> Result<(), String> {
+    let opener = if cfg!(target_os = "linux") { "/usr/bin/xdg-open" } else { "/usr/bin/open" };
+    Command::new(opener).arg(format!("http://localhost:{port}")).status().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Privacy page "Check again": who AI apps talk to right now and every sharing switch (`sweepy-cli __scan --privacy`).
 #[tauri::command]
 async fn connections() -> Result<String, String> {
@@ -352,7 +359,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, open_full_disk_access, connections, cli_path, agent_add, update_check, update_install])
+        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install])
         .run(tauri::generate_context!())
         .expect("error while running Sweepy");
 }

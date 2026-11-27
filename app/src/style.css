@@ -54,8 +54,8 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .sb-toggle{position:absolute;right:-13px;top:24px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.08);z-index:2}
 .sb-toggle svg{transition:transform .22s}
 .side-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:20px;min-height:0;overflow-y:auto;scrollbar-width:none} /* on short windows the menu scrolls, the Storage card never squashes */
-.sn-sec{font-size:9.5px;font-weight:600;color:#a3a3ad;text-transform:uppercase;letter-spacing:.09em;padding:14px 10px 3px;white-space:nowrap}
-.sn-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:11px;font-weight:500;font-size:13.5px;color:var(--ink-2);white-space:nowrap;position:relative}
+.sn-sec{font-size:9.5px;font-weight:600;color:#a3a3ad;text-transform:uppercase;letter-spacing:.09em;padding:10px 10px 2px;white-space:nowrap}
+.sn-item{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:11px;font-weight:500;font-size:13.5px;color:var(--ink-2);white-space:nowrap;position:relative}
 .sn-item:hover{background:var(--soft)}
 .sn-item.active{background:var(--purple-soft);color:var(--purple-ink);font-weight:600} /* soft purple: clear "you are here" without a heavy block */
 .sn-ic{width:22px;display:grid;place-items:center;flex:none}
@@ -378,6 +378,7 @@ dialog.sheet[open]{animation:slide .22s ease}
 .facts dd{margin:0;word-break:break-word;font-weight:500}
 .ins-actions{display:flex;flex-direction:column;gap:10px}
 .ins-actions .btn{width:100%}
+.ins-list{margin:0 0 18px} /* the sheet scrolls as one; no box inside it */
 .ins-cmd{background:var(--soft);color:var(--ink-2);border-radius:12px;padding:10px 12px;margin:0 0 18px;white-space:pre-wrap;word-break:break-all;font-size:12px}
 .ins-head .emo.big{width:48px;height:48px;font-size:24px;border-radius:14px;flex:none}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:-6px 2px 16px;font-size:12px;color:var(--muted)}

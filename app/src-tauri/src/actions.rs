@@ -183,7 +183,13 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 if start_of(*pid) != started.trim() { return Ok(String::new()); }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            Err("Asked it to stop, but it's still running. Quit it from its own window or terminal.".into())
+            // still the same process (same start time) after 3 s: force it. A PID that changed hands is never touched.
+            exec(Command::new("/bin/kill").args(["-9", &pid.to_string()]))?;
+            for _ in 0..20 {
+                if start_of(*pid) != started.trim() { return Ok("Force-stopped: it ignored the polite stop.".into()); }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err("It's still running even after a force stop. Quit it from its own window or terminal.".into())
         }
         Action::Tool { bin, args, cwd } => {
             if !TOOLS.contains(&bin.as_str()) {
@@ -508,6 +514,17 @@ mod tests {
         assert_eq!(run(&a, Path::new("/"), "").unwrap(), "It had already stopped.");
         let a = Action::Kill { pid: std::process::id(), started: String::new() };
         assert!(run(&a, Path::new("/"), "").is_err(), "no start time, no kill");
+    }
+
+    #[test]
+    fn kill_forces_a_process_that_ignores_the_polite_stop() {
+        let child = Command::new("/bin/sh").args(["-c", "trap '' TERM; while :; do sleep 1; done"]).spawn().unwrap();
+        let pid = child.id();
+        std::thread::spawn(move || { let _ = child.wait_with_output(); }); // reap it, so it doesn't linger as a zombie
+        std::thread::sleep(std::time::Duration::from_millis(300)); // let the trap be set
+        let started = exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        let a = Action::Kill { pid, started };
+        assert!(run(&a, Path::new("/"), "").unwrap().starts_with("Force-stopped"));
     }
 }
 

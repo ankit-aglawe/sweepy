@@ -35,7 +35,11 @@ const draw = () => { if (!PROG) return; const [pc, label] = STEPS[TS] || [99, TS
 const ticker = PROG ? setInterval(draw, 120) : null; ticker?.unref();
 if (PROG) process.on('exit', () => process.stderr.write('\r\x1b[2K'));
 const mark = (name) => { if (process.env.SWEEPY_PROFILE) process.stderr.write(`${TS.padEnd(14)} ${String(Date.now() - TL).padStart(6)} ms\n`); TL = Date.now(); TS = name; draw(); };
+// test mode: <home>/.sweepy-fake.json gives made-up output for commands, keyed by how the command starts ("ps axo …": "…")
+let FAKE = {}; if (FIXTURE) try { FAKE = JSON.parse(fs.readFileSync(path.join(H, '.sweepy-fake.json'), 'utf8')); } catch {}
 const run = (cmd, args, timeout = 8000) => {
+  const fake = FIXTURE && Object.keys(FAKE).find((k) => [cmd, ...args].join(' ').startsWith(k));
+  if (fake) return FAKE[fake].replace(/~\//g, H + '/');
   if (FIXTURE && ['docker', 'ps', 'lsof', 'ss', 'ollama', SH, 'plutil', 'sysctl', 'memory_pressure', 'colima', 'systemctl', 'journalctl'].includes(cmd)) return null; // test mode: only the pretend home
   try { return execFileSync(cmd, args, { timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }); }
   catch { return null; }
@@ -99,7 +103,7 @@ const saveSizeCache = () => { if (FIXTURE) return; try { fs.mkdirSync(path.dirna
 const runLater = (cmd, args, timeout = 8000) => (FIXTURE && cmd === 'memory_pressure') ? Promise.resolve(null)
   : new Promise((done) => execFile(cmd, args, { timeout, encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => done(e && !out ? null : String(out || ''))));
 
-const SCAN_VERSION = 16; // bump when the scan's shape changes (the app and CLI rescan older ones)
+const SCAN_VERSION = 17; // bump when the scan's shape changes (the app and CLI rescan older ones)
 const data = { v: SCAN_VERSION, os: LINUX ? 'linux' : 'mac', scannedAt: new Date().toISOString(), home: H }; // home: so the app can show ~ paths in Finder
 
 mark('caches');
@@ -409,25 +413,100 @@ const kinds = [
   [/Claude\.app|claude-code\/|(^|\/)claude( |$)/i, 'Claude'], [/(^|\/)codex( |$)/i, 'Codex'],
   [/vitest/i, 'Vitest'], [/\bjest\b/i, 'Jest'], [/next(-server| dev)/i, 'Next.js'], [/\bvite\b/i, 'Vite'], [/storybook/i, 'Storybook'],
   [/webpack|esbuild|turbo|nodemon|tsc .*--watch/i, 'Bundler'], [/ms-playwright|chrome-headless|puppeteer/i, 'Browser bot'],
+  [/\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve|preview)\b|webpack-dev-server|\b(astro|nuxt|remix|wrangler) dev\b|\brails s(erver)?\b|manage\.py runserver|artisan serve/i, 'Dev server'],
+  [/(^|\/)tail\s+-[fF]|\bfswatch\b|\bwatchman\b|chokidar|(^|\/)entr\s/i, 'Watcher'], [/(^|\/)ssh\s(?=.*\s-[A-Za-z]*[LRDN])/, 'SSH tunnel'], [/cloudflared|(^|\/)ngrok\s|localtunnel/i, 'Tunnel'],
   [/ollama/i, 'Ollama'], [/LM Studio|(^|\/)lms /i, 'LM Studio'],
   [/jupyter|ipykernel|uvicorn|gradio|streamlit|fastapi|flask|mlx_lm|http\.server/i, 'Python server'], [/mcp/i, 'MCP'],
   [/Virtualization\.VirtualMachine|limactl|(^|\/)colima /i, 'Docker'], [/(^|\/)python[0-9.]*\s+\S+\.py\b/i, 'Python'],
 ];
-const ps = (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,command=']) || '').split('\n');
-const PS_LINE = /^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+[\d:]{8}\s+\d{4})\s+(.+)$/;
-const byPid = new Map(ps.map((l) => l.trim().match(PS_LINE)).filter(Boolean).map((m) => [+m[1], m]));
+const ps = (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,pgid=,command=']) || '').split('\n');
+const PS_LINE = /^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+[\d:]{8}\s+\d{4})\s+(\d+)\s+(.+)$/;
+// [1] pid [2] ppid [3] rss KB [4] elapsed [5] start time [6] command [7] process group
+const psRow = (l) => { const m = l.trim().match(PS_LINE); return m && [m[0], m[1], m[2], m[3], m[4], m[5], m[7], m[6]]; };
+const byPid = new Map(ps.map(psRow).filter(Boolean).map((m) => [+m[1], m]));
 // owner of each process: Running lists only yours (system helpers like com.docker.vmnetd run as root and can't be stopped by you)
 const uidOf = new Map((run('ps', ['axo', 'pid=,uid=']) || '').split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((a) => a.length === 2));
 const mine = (pid) => FIXTURE || uidOf.get(pid) === process.getuid();
+// Which AI tool session started each process (see AGENTS below). Claude Code puts CLAUDECODE=1, CLAUDE_CODE_SESSION_ID and CLAUDE_PID
+// (the claude process running that session) into the environment of everything it starts; other tools leave their own
+// markers (see MARKS below). Only those and PWD are read,
+// only for your own processes; no other environment value is kept. macOS: `ps eww`; Linux: /proc/<pid>/environ.
+const envs = new Map();
+const readEnv = (t) => { const e = {}; for (const m of t.matchAll(/(?:^|\s)(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CLAUDE_PID|GEMINI_CLI|CODEX_THREAD_ID|CODEX_CI|CODEX_SANDBOX|VSCODE_PID|PWD)=(.*?)(?=\s[A-Za-z_]\w*=|\n|$)/g)) e[m[1]] = m[2]; return e; };
+if (LINUX && !FIXTURE) { for (const pid of byPid.keys()) if (mine(pid)) try { envs.set(pid, readEnv(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').replace(/\0/g, '\n'))); } catch {} }
+else { // a command can span lines: a record starts where a line begins with a known PID and that process's command
+  let cur = 0, buf = '';
+  for (const l of (run('ps', ['eww', '-ax', '-o', 'pid=,command=']) || '').split('\n')) {
+    const id = +(l.match(/^\s*(\d+) /) || [])[1], m = byPid.get(id);
+    if (m && l.replace(/^\s*\d+ /, '').startsWith(m[6].slice(0, 40))) { if (cur) envs.set(cur, readEnv(buf)); cur = id; buf = l; } else buf += '\n' + l;
+  }
+  if (cur) envs.set(cur, readEnv(buf));
+}
+// The AI tool each process belongs to, for every tool: (1) its parent chain reaches the tool's own process (the general
+// method); (2) the tool left a marker in its environment: Claude Code (CLAUDE_PID = the claude running the chat, and the
+// chat's id), VS Code and its forks Cursor and Windsurf (VSCODE_PID, set in their terminals, which Cline, Continue and
+// Copilot also use), Gemini CLI (GEMINI_CLI=1), Codex (CODEX_THREAD_ID = the thread, CODEX_CI, CODEX_SANDBOX); (3) a tool
+// an earlier scan saw as its ancestor (kept in sessions.json, for tools with no marker); (4) same process group as a known one.
+// A session is alive while its tool process runs. Nothing is guessed: a leftover with no link says "unknown tool".
+const AGENTS = [ // [command, tool, CLI agent (its folder is a session folder)]
+  [/claude-code\/|(^|\/)claude( |$)/, 'Claude Code', 1], [/Claude\.app\/Contents\//, 'Claude desktop'], [/(^|\/)codex( |$)|Codex\.app\/Contents\//, 'Codex', 1],
+  [/(^|\/)gemini( |$)|@google\/gemini-cli/, 'Gemini CLI', 1], [/Cursor\.app\/Contents\/|(^|\/)cursor(-agent)?( |$)/i, 'Cursor'], [/Windsurf\.app\/Contents\/|(^|\/)windsurf( |$)/i, 'Windsurf'],
+  [/Visual Studio Code[^/]*\.app\/Contents\/|(^|\/)code( |$)/, 'VS Code'], [/(^|\/)opencode( |$)/, 'OpenCode', 1], [/(^|\/)aider( |$)|-m aider\b/, 'Aider', 1],
+  [/(^|\/)goose( |$)|Goose\.app\/Contents\//, 'Goose', 1], [/(^|\/)amp( |$)|@sourcegraph\/amp/, 'Amp', 1], [/(^|\/)kimi( |$)|kimi-cli/, 'Kimi', 1],
+];
+const MARKS = [['CLAUDECODE', 'Claude Code'], ['GEMINI_CLI', 'Gemini CLI'], ['CODEX_THREAD_ID', 'Codex'], ['CODEX_CI', 'Codex'], ['CODEX_SANDBOX', 'Codex'], ['VSCODE_PID', 'VS Code-family editor']];
+const agentOf = (pid) => { const c = byPid.get(pid)?.[6] || ''; return AGENTS.find(([re]) => re.test(c)); };
+const startMs = (pid) => Date.parse(byPid.get(pid)?.[5] || '') || 0;
+const sessions = new Map(); // pid -> { tool, id, owner, alive }
+for (const [pid, m] of byPid) {
+  if (!mine(pid) || agentOf(pid)) continue; // a tool's own processes aren't part of a session
+  const e = envs.get(pid) || {}, mark = MARKS.find(([k]) => e[k]);
+  let owner = +e.CLAUDE_PID || 0, tool = owner ? 'Claude Code' : '';
+  if (!owner) for (let up = byPid.get(+m[2]), i = 0; up && i < 8; up = byPid.get(+up[2]), i++) { const a = agentOf(+up[1]); if (a) { owner = +up[1]; tool = a[1]; break; } }
+  if (!owner && +e.VSCODE_PID) owner = +e.VSCODE_PID;
+  if (!owner && !mark) continue;
+  // alive: the tool process still runs, and started before this one (so a reused PID doesn't count)
+  const a = owner && agentOf(owner), alive = !!a && startMs(owner) <= startMs(pid) + 1000;
+  sessions.set(pid, { tool: (alive && a[1]) || tool || mark?.[1] || 'unknown tool', id: e.CLAUDE_CODE_SESSION_ID || e.CODEX_THREAD_ID || '', owner, alive, strict: !!e.CLAUDE_PID || !e.CLAUDECODE });
+}
+// what an earlier scan saw: a process whose tool has exited since loses its parent chain, but the scan that saw both
+// remembered which tool (and session) it belonged to. Keyed by PID + start time, so a reused PID never matches.
+// ponytail: only as good as the last scan; a tool that started and exited between two scans stays "unknown tool"
+const SES_CACHE = L('Library/Caches/sh.sweepy.app/sessions.json'), st = (pid) => (byPid.get(pid)?.[5] || '').replace(/\s+/g, ' ');
+const remembered = (FIXTURE ? FAKE.remembered : readJSON(SES_CACHE)) || {};
+for (const pid of byPid.keys()) if (mine(pid) && !sessions.has(pid) && !agentOf(pid)) {
+  const c = remembered[`${pid} ${st(pid)}`]; if (!c) continue;
+  const [op, ...os] = c.owner.split(' '), alive = st(+op) === os.join(' ') && !!agentOf(+op);
+  sessions.set(pid, { tool: c.tool, id: c.id || '', owner: +op, alive, strict: true, via: 'remembered' });
+}
+if (!FIXTURE) try { // remember every process of an open session (only while it still runs: the file stays small)
+  const keep = Object.fromEntries([...sessions].filter(([, x]) => x.alive && x.owner && x.tool !== 'unknown tool').map(([pid, x]) => [`${pid} ${st(pid)}`, { tool: x.tool, id: x.id, owner: `${x.owner} ${st(x.owner)}` }]));
+  for (const [k, v] of Object.entries(remembered)) if (st(+k.split(' ')[0]) === k.split(' ').slice(1).join(' ')) keep[k] ||= v;
+  fs.mkdirSync(path.dirname(SES_CACHE), { recursive: true }); fs.writeFileSync(SES_CACHE + '.tmp', JSON.stringify(keep)); fs.renameSync(SES_CACHE + '.tmp', SES_CACHE);
+} catch {}
+// Claude Code gives CLAUDE_PID only to what its Bash tool starts, and those die with that claude process (a resumed chat
+// runs in a new one that doesn't know them). Anything else with the chat's id (MCP servers and what they start) lives
+// as long as the chat does.
+const liveIds = new Set([...sessions.values()].filter((x) => x.alive && x.id).map((x) => x.id));
+for (const x of sessions.values()) if (!x.alive && !x.strict && liveIds.has(x.id)) x.alive = true;
+// no environment to read (cleared, or not readable): same process group as a process of a session
+for (const [pid, m] of byPid) if (mine(pid) && !sessions.has(pid) && !agentOf(pid) && +m[7] > 1) {
+  const q = [...byPid.values()].find((x) => x[7] === m[7] && sessions.has(+x[1]));
+  if (q) sessions.set(pid, sessions.get(+q[1]));
+}
+// Sweepy itself (the app and this scan) may have been opened from a chat: never list it
+const self = new Set(); for (let p = process.pid; p > 1 && !self.has(p); p = +(byPid.get(p)?.[2] || 0)) self.add(p);
 data.processes = [];
-for (const line of ps) {
-  const m = line.trim().match(PS_LINE);
-  if (!m || +m[1] === process.pid || !mine(+m[1])) continue;
-  const k = kinds.find(([re]) => re.test(m[6].slice(0, 200)));
-  if (!k || /\bps -axo\b/.test(m[6])) continue;
-  data.processes.push({ id: 'proc-' + m[1], pid: +m[1], ppid: +m[2], kind: k[1], rss: +m[3] * 1024, uptime: m[4], cmd: redact(m[6].slice(0, 220)), kill: `kill ${m[1]}`,
+for (const m of byPid.values()) {
+  const pid = +m[1];
+  if (self.has(pid) || self.has(+m[2]) || !mine(pid)) continue;
+  const k = kinds.find(([re]) => re.test(m[6].slice(0, 200))), s = sessions.get(pid), cwd = envs.get(pid)?.PWD;
+  // anything else a closed session left running (a script, a test worker, a server) is listed too
+  if ((!k && !(s && !s.alive)) || /\bps -axo\b/.test(m[6])) continue;
+  data.processes.push({ id: 'proc-' + m[1], pid, ppid: +m[2], pgid: +m[7], kind: k ? k[1] : 'Other', rss: +m[3] * 1024, uptime: m[4], cmd: redact(m[6].slice(0, 220)), kill: `kill ${m[1]}`,
+    ...(s ? { session: { tool: s.tool, ...(s.id ? { id: s.id } : {}), alive: s.alive, ...(s.owner ? { owner: s.owner } : {}), ...(s.via ? { via: s.via } : {}) } } : {}), ...(cwd ? { cwd: tilde(cwd) } : {}), // owner: the tool PID; cwd: the folder it was started in
     // Stop checks the PID still has this start time, so an old scan can't hit a new process (and no command text is needed)
-    action: { kind: 'kill', pid: +m[1], started: m[5].replace(/\s+/g, ' ') } });
+    action: { kind: 'kill', pid, started: m[5].replace(/\s+/g, ' ') } });
 }
 data.processes.sort((a, b) => b.rss - a.rss);
 // an app's cache while that app is open fills up again right away (and deleting it under a running app can upset it)
@@ -446,6 +525,7 @@ if (data.processes.some((x) => x.kind === 'Claude')) for (const x of data.caches
   Object.assign(x, { level: 'caution', note: x.id === 'cache-claude-shell' ? 'Claude Code is running, and its open sessions use these. Quit Claude Code first, then clean.' : 'Claude is open, so this cache fills up again while it runs. Quit Claude first, then clean.',
     action: delOr('caution', abs), cmd: show(delOr('caution', abs)) });
 }
+const agentCwd = new Map(); // pid -> folder each Claude Code / Codex process runs in
 // Which chat each Claude Code / Codex process belongs to, read from the apps' own files on this Mac:
 // Claude desktop keeps a title per session, Claude in Terminal writes it into the session log, Codex keeps an index.
 {
@@ -462,6 +542,7 @@ if (data.processes.some((x) => x.kind === 'Claude')) for (const x of data.caches
     try { const j = JSON.parse(line); if (j.id && j.thread_name) byId.set(j.id, j.thread_name); } catch {}
   }
   const cliTitle = (id) => { // Terminal sessions: last /rename or auto title in ~/.claude/projects/*/<id>.jsonl
+    if (!/^[0-9a-f-]{36}$/.test(id)) return null;
     for (const d of ls(L('.claude/projects'))) {
       const f = path.join(L('.claude/projects'), d.name, id + '.jsonl');
       if (!exists(f)) continue;
@@ -472,31 +553,38 @@ if (data.processes.some((x) => x.kind === 'Claude')) for (const x of data.caches
     return null;
   };
   const agents = data.processes.filter((p) => (p.kind === 'Claude' && !/Claude Helper|Claude\.app\/Contents\/MacOS\/Claude( |$)|chrome_crashpad/.test(byPid.get(p.pid)?.[6] || '')) || p.kind === 'Codex');
-  const cwds = new Map();
-  if (LINUX) for (const p of agents) { try { cwds.set(p.pid, fs.readlinkSync(`/proc/${p.pid}/cwd`)); } catch {} }
-  else if (agents.length) for (const l of (run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', agents.map((p) => p.pid).join(',')], 5000) || '').split('\n').reduce((acc, l) => (l[0] === 'p' ? acc.push([+l.slice(1)]) : l[0] === 'n' && acc.at(-1)?.push(l.slice(1)), acc), [])) cwds.set(l[0], l[1]);
+  const cwds = agentCwd, cli = [...new Set([...agents.map((p) => p.pid), ...[...byPid.keys()].filter((pid) => mine(pid) && agentOf(pid)?.[2])])]; // every CLI agent's folder
+  if (LINUX) for (const pid of cli) { try { cwds.set(pid, fs.readlinkSync(`/proc/${pid}/cwd`)); } catch {} }
+  else if (cli.length) for (const l of (run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', cli.join(',')], 5000) || '').split('\n').reduce((acc, l) => (l[0] === 'p' ? acc.push([+l.slice(1)]) : l[0] === 'n' && acc.at(-1)?.push(l.slice(1)), acc), [])) cwds.set(l[0], l[1]);
   for (const p of agents) {
     const raw = byPid.get(p.pid)?.[6] || '', cwd = cwds.get(p.pid);
     const id = (raw.match(/--(?:resume|session-id)[= ]([0-9a-f-]{36})|\bresume ([0-9a-f-]{36})/) || []).slice(1).find(Boolean);
     const title = (id && (byId.get(id) || cliTitle(id))) || (cwd && byCwd.get(cwd)?.title) || (cwd && cwd !== H ? path.basename(cwd) : '');
     if (title) p.task = title.slice(0, 80);
   }
+  for (const p of agents) if (cwds.get(p.pid)) p.cwd = tilde(cwds.get(p.pid));
+  // every process a session started carries that chat's title (closed ones too: it says which chat left it running)
+  const titles = new Map();
+  for (const p of data.processes.filter((p) => p.session?.id)) {
+    const id = p.session.id;
+    if (!titles.has(id)) titles.set(id, (byId.get(id) || cliTitle(id) || '').slice(0, 80));
+    if (titles.get(id)) p.session.title = titles.get(id);
+    if (p.session.alive && !p.task && titles.get(id)) p.chat = titles.get(id);
+  }
   // MCP servers and other helpers started by a chat say which one
-  for (const p of data.processes.filter((p) => !p.task)) {
+  for (const p of data.processes.filter((p) => !p.task && !p.chat)) {
+    const own = p.session?.alive && data.processes.find((q) => q.pid === sessions.get(p.pid)?.owner && q.task);
+    if (own) { p.chat = own.task; continue; }
     for (let up = byPid.get(p.ppid), i = 0; up && i < 4; up = byPid.get(+up[2]), i++) { const a = data.processes.find((q) => q.pid === +up[1] && q.task && q !== p); if (a) { p.chat = a.task; break; } }
   }
+  // last resort, folders: a process with no link that was started inside the folder a CLI agent runs in belongs to that
+  // agent's open session (in use, never a leftover). Only open sessions: a closed one's folder proves nothing.
+  const homes = [...cwds].filter(([pid, d]) => d && d !== H && agentOf(pid)?.[2]);
+  for (const p of data.processes.filter((p) => !p.session && p.cwd && !agentOf(p.pid))) {
+    const abs = p.cwd.replace(/^~/, H), hit = homes.find(([, d]) => abs === d || abs.startsWith(d + '/'));
+    if (hit) p.session = { tool: agentOf(hit[0])[1], alive: true, owner: +hit[0], via: 'folder' };
+  }
 }
-// Leftovers: test runners, bundlers and browser bots whose parent has exited (parent PID 1), so nothing uses them.
-// Seen on a real Mac: 37 vitest workers holding 2.6 GB, with swap full. One item per kind stops them all.
-const LEFTOVER = ['Vitest', 'Jest', 'Bundler', 'Browser bot'];
-const left = {};
-for (const p of data.processes) if (p.ppid === 1 && LEFTOVER.includes(p.kind)) (left[p.kind] ||= []).push(p);
-data.leftovers = Object.entries(left).map(([kind, list]) => ({
-  id: 'left-' + kind, kind, count: list.length, rss: list.reduce((t, p) => t + p.rss, 0), group: 'Running', level: 'safe',
-  name: `${list.length} leftover ${kind} process${list.length > 1 ? 'es' : ''}`, note: 'Their parent process has exited, so nothing is using them.',
-  action: list.map((p) => p.action), cmd: 'kill ' + list.map((p) => p.pid).join(' '),
-}));
-
 mark('memory');
 // ---------- Memory and swap ----------
 // A full swap file plus a nearly full disk is what freezes a Mac (seen: 23 GB swap used, 3 GB disk free).
@@ -527,6 +615,34 @@ for (const [port, pid, pname, open] of listens) {
     action: apple ? null : { kind: 'kill', pid: +p[1], started: pm[5].replace(/\s+/g, ' ') } });
 }
 data.ports.sort((a, b) => a.port - b.port);
+for (const p of data.processes) { const ports = data.ports.filter((x) => x.pid === p.pid).map((x) => x.port); if (ports.length) p.ports = ports; }
+
+// Leftovers: what a closed AI tool session left running (dev servers, watchers, tunnels, test runners, browsers,
+// scripts), one item per session; and test runners, bundlers and browser bots whose parent has exited (parent PID 1).
+// Seen on a real Mac: 37 vitest workers holding 2.6 GB, with swap full.
+// Apps and engines people run on purpose (Docker, Ollama…) are never leftovers, even when a chat started them.
+const STAYS = ['Claude', 'Codex', 'Cursor', 'Docker', 'Ollama', 'LM Studio'];
+// no link at all: dev tooling whose parent has exited (parent PID 1) is a leftover of an unknown tool
+const LEFTOVER = ['Vitest', 'Jest', 'Bundler', 'Browser bot', 'Next.js', 'Vite', 'Storybook', 'Dev server', 'Watcher', 'Tunnel', 'SSH tunnel'];
+const left = new Map();
+for (const p of data.processes) {
+  if (STAYS.includes(p.kind) || p.session?.alive) continue;
+  const o = p.session?.owner, key = p.session ? 's-' + (p.session.id || `${p.session.tool.replace(/\W+/g, '-')}-${o || p.pgid}`) : p.ppid === 1 && LEFTOVER.includes(p.kind) ? 'unknown-' + (p.cwd || p.kind) : null; // unknown tool: grouped by folder
+  if (!key) continue;
+  if (!p.session) p.session = { tool: 'unknown tool', alive: false }; // parent gone, no marker: say so, don't guess
+  p.leftover = true; (left.get(key) || left.set(key, []).get(key)).push(p);
+}
+data.leftovers = [...left].map(([key, list]) => {
+  const ses = list[0].session, n = list.length, es = n > 1 ? 'es' : '', ports = list.flatMap((p) => p.ports || []), known = ses.tool !== 'unknown tool';
+  const from = ses.title ? `${ses.tool}’s closed chat “${ses.title}”` : known ? `a closed ${ses.tool} session${ses.id ? ' ' + ses.id.slice(0, 8) : ''}` : 'an unknown tool';
+  return { id: 'left-' + key, kind: known ? 'Session' : list[0].kind, tool: ses.tool, count: n, rss: list.reduce((t, p) => t + p.rss, 0), group: 'Running',
+    level: ports.length ? 'caution' : 'safe', session: ses, ...(ports.length ? { ports } : {}),
+    name: known ? `${n} leftover process${es} from ${from}` : n > 1 ? `${n} leftover processes${list[0].cwd ? ' in ' + list[0].cwd : ''} (unknown tool)` : `1 leftover ${list[0].kind} process${list[0].cwd ? ' in ' + list[0].cwd : ''} (unknown tool)`,
+    note: (known ? `The ${ses.tool} session that started ${n > 1 ? 'these' : 'it'} has ended.` : `${n > 1 ? 'Their' : 'Its'} parent process has exited; no AI tool marker says which tool started ${n > 1 ? 'them' : 'it'}.`)
+      + (ports.length ? ` Still holds port ${ports.map((x) => ':' + x).join(' ')}: stop ${n > 1 ? 'them' : 'it'} unless you still use ${n > 1 ? 'them' : 'it'} in the browser.` : ` Nothing is using ${n > 1 ? 'them' : 'it'}.`),
+    procs: list.map((p) => ({ pid: p.pid, kind: p.kind, rss: p.rss, uptime: p.uptime, ...(p.ports ? { ports: p.ports } : {}), cmd: p.cmd.slice(0, 120) })),
+    action: list.map((p) => p.action), cmd: 'kill ' + list.map((p) => p.pid).join(' ') };
+}).sort((a, b) => b.rss - a.rss);
 
 data.privacy = await privacyLater;
 
@@ -839,10 +955,23 @@ for (const g of gitFiles) {
   wts.push({ wt: path.dirname(g), main: abs.slice(0, abs.indexOf('/.git/worktrees/')) });
 }
 const wz = await sizesCached(wts.map((w) => w.wt));
-for (const { wt, main } of wts) {
-  const age = daysAgo(mtimeOf(wt)), action = exists(main) ? tool('git', ['-C', main, 'worktree', 'remove', wt]) : toTrash(wt);
-  hid({ id: 'wt-' + wt, group: 'Agent Worktrees', name: `${path.basename(wt)} · worktree of ${path.basename(main)}`, path: tilde(wt), bytes: wz[wt] || 0, level: 'caution', lastUsed: age, // work, not cache: never ticked by Smart Clean
-    note: exists(main) ? `Last changed ${age} days ago. git removes it only if nothing is uncommitted; the branch stays.` : 'Its main repository is gone. Goes to the Trash.', action, cmd: show(action) });
+// uncommitted changes make `git worktree remove` refuse: those go to the Trash instead, so the changes can be got back
+const dirty = await Promise.all(wts.map(({ wt, main }) => exists(main) ? runLater('git', ['-C', wt, 'status', '--porcelain'], 8000) : null));
+// folders in use right now: where your processes were started, and where each Claude Code / Codex session runs
+const inUse = [...[...envs].filter(([pid]) => !self.has(pid)).map(([pid, e]) => [e.PWD, pid]), ...[...agentCwd].map(([pid, d]) => [d, pid])].filter(([d]) => d);
+for (const [i, { wt, main }] of wts.entries()) {
+  const age = daysAgo(mtimeOf(wt)), users = [...new Set(inUse.filter(([d]) => d === wt || d.startsWith(wt + '/')).map(([, pid]) => pid))];
+  const changes = !!dirty[i]?.trim(), base = { id: 'wt-' + wt, group: 'Agent Worktrees', name: `${path.basename(wt)} · worktree of ${path.basename(main)}`, path: tilde(wt), bytes: wz[wt] || 0, level: 'caution', lastUsed: age }; // work, not cache: never ticked by Smart Clean
+  for (const p of data.processes) if (p.cwd && (p.cwd.replace(/^~/, H) + '/').startsWith(wt + '/')) p.worktree = tilde(wt);
+  if (users.length) { // a session or process works in it: nothing to offer until it stops
+    const names = [...new Set(users.map((pid) => data.processes.find((p) => p.pid === pid)?.kind || (byPid.get(pid)?.[6] || '').split(/\s/)[0].split('/').pop()))].slice(0, 3).join(', ');
+    hid({ ...base, inUse: users.length, note: `In use by ${users.length} running process${users.length > 1 ? 'es' : ''} (${names}). Stop ${users.length > 1 ? 'them' : 'it'} or close that chat first.`, action: null, cmd: '' });
+    continue;
+  }
+  const action = exists(main) && !changes ? tool('git', ['-C', main, 'worktree', 'remove', wt]) : toTrash(wt);
+  hid({ ...base, ...(changes ? { uncommitted: true } : {}), action, cmd: show(action),
+    note: !exists(main) ? 'Its main repository is gone. Goes to the Trash.' : changes ? `Last changed ${age} days ago. It has uncommitted changes, so it goes to the Trash (you can get them back); the branch stays.`
+      : `Last changed ${age} days ago. git removes it only if nothing is uncommitted; the branch stays.` });
 }
 
 // Old session logs: keep the last 30 days instead of all-or-nothing (seen: 12 GB of Claude Code history).
