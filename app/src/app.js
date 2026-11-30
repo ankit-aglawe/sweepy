@@ -30,7 +30,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (b) => {
   if (!b) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
-  while (b >= 1024 && i < 4) { b /= 1024; i++; }
+  while (b >= 1000 && i < 4) { b /= 1000; i++; } // decimal, like Finder and Docker
   return (b >= 100 || i === 0 ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i];
 };
 const parseSize = (s) => {
@@ -45,9 +45,10 @@ const secs = (e) => {
 const ago = (s) => s >= 86400 ? Math.floor(s / 86400) + 'd' : s >= 3600 ? Math.floor(s / 3600) + 'h' : Math.max(1, Math.floor(s / 60)) + 'm';
 
 const ico = (n) => `<img class="bi" src="/icons/${n}.svg" alt="">`;
-const EMO = { 'System Caches': '🗄️', 'System Logs': '🧾', 'Time Machine': '🕰️', 'Startup Items': '🚀', Vite: '⚡', Bundler: '📦', MCP: '🔌', 'Next.js': '▲', Storybook: '📖', 'Browser bot': '🤖', 'Python server': '🐍', Jest: '🃏', Ollama: ico('ollama'), 'LM Studio': '🧠', Cursor: ico('cursor'), 'Node Modules': '📦', 'Python Venvs': '🐍', 'Next.js Builds': '▲', 'Rust Builds': '🦀', 'Turbo Caches': '⚡', 'Vitest Caches': '🧪', 'Local Databases': '🗄️', 'VM Disks': '💽', 'AI App Sandboxes': '📦', 'Other Caches': '🗂️', 'Agent Worktrees': '🌿', Running: '⚙️', Claude: ico('claude-color'), Codex: ico('codex-color'), Gemini: ico('gemini-color'), Editors: '📝', Models: ico('huggingface-color'), Testing: '🧪', Packages: '📦', Build: '🛠️', Docker: '🐳', Projects: '🗂️', node_modules: '📦', '.venv': '🐍', '.next': '▲', Vitest: '🧪', Kimi: ico('kimi-color'), OpenCode: ico('opencode'), Cline: ico('cline'), Goose: ico('goose'), Continue: '▶️', Aider: '🤝', 'Chat Apps': ico('openai'), Logs: '🧾', Trash: '🗑️', Mail: '✉️', Xcode: '🛠️', Backups: '📱', 'App Caches': '🗂️', 'Large Files': '🎞️' };
+const EMO = { 'System Caches': '🗄️', 'System Logs': '🧾', 'Time Machine': '🕰️', 'Startup Items': '🚀', Vite: '⚡', Bundler: '📦', 'Dev server': '🖥️', Watcher: '👀', 'SSH tunnel': '🔐', Tunnel: '🚇', MCP: '🔌', 'Next.js': '▲', Storybook: '📖', 'Browser bot': '🤖', 'Python server': '🐍', Jest: '🃏', Ollama: ico('ollama'), 'LM Studio': '🧠', Cursor: ico('cursor'), 'Node Modules': '📦', 'Python Venvs': '🐍', 'Next.js Builds': '▲', 'Rust Builds': '🦀', 'Turbo Caches': '⚡', 'Vitest Caches': '🧪', 'Local Databases': '🗄️', 'VM Disks': '💽', 'AI App Sandboxes': '📦', 'Other Caches': '🗂️', 'Agent Worktrees': '🌿', Running: '⚙️', Claude: ico('claude-color'), Codex: ico('codex-color'), Gemini: ico('gemini-color'), Editors: '📝', Models: ico('huggingface-color'), Testing: '🧪', Packages: '📦', Build: '🛠️', Docker: '🐳', Projects: '🗂️', node_modules: '📦', '.venv': '🐍', '.next': '▲', Vitest: '🧪', Kimi: ico('kimi-color'), OpenCode: ico('opencode'), Cline: ico('cline'), Goose: ico('goose'), Continue: '▶️', Aider: '🤝', 'Chat Apps': ico('openai'), Logs: '🧾', Trash: '🗑️', Mail: '✉️', Xcode: '🛠️', Backups: '📱', 'App Caches': '🗂️', 'Large Files': '🎞️' };
 // sidebar and page icons: Lucide (ISC licence), line style
 const ICON = {
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', // Lucide search
   home: '<path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>',
   docker: '<rect x="3" y="10" width="18" height="8" rx="2"/><path d="M7 10V7h3v3m1 0V7h3v3"/>',
   caches: '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M22 12H2M6 16h.01M10 16h.01"/>',
@@ -55,6 +56,7 @@ const ICON = {
   apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   processes: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
   projects: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/><path d="M10 10.5 8 13l2 2.5M14 10.5l2 2.5-2 2.5"/>',
+  sessions: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   privacy: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   mac: '<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/>',
   system: '<rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/><circle cx="12" cy="16" r="1"/>',
@@ -79,9 +81,8 @@ const caches = S.caches.map(reg);
 const macJunk = (S.mac || []).map(reg);
 const hiddenSpace = (S.hidden || []).map(reg);
 const systemItems = (S.system || []).map(reg); // admin-only folders; never part of Smart Clean // databases, VM disks, AI sandboxes, worktrees, unknown caches
-const leftovers = (S.leftovers || []).map((l) => reg({ ...l, bytes: 0, path: `${l.count} processes · ${fmt(l.rss)} memory` }));
 const PROJECT_GROUP = { node_modules: 'Node Modules', '.venv': 'Python Venvs', '.next': 'Next.js Builds', target: 'Rust Builds', '.turbo': 'Turbo Caches' };
-const projects = S.projects.map((p) => reg({ ...p, name: p.project, group: PROJECT_GROUP[p.kind] || 'Projects', lastUsed: p.mtime ? Math.floor((Date.now() - p.mtime) / 864e5) : null }));
+const projects = S.projects.map((p) => reg({ ...p, name: p.folder && p.folder !== p.kind ? `${p.project} · ${p.folder}` : p.project, group: PROJECT_GROUP[p.kind] || 'Projects', lastUsed: p.mtime ? Math.floor((Date.now() - p.mtime) / 864e5) : null }));
 const vitest = S.vitest.map((v) => reg({ ...v, name: `${v.project} · Vitest cache`, group: 'Testing', level: 'safe' }));
 const D = S.docker;
 // why Docker shows no data: busy (running but not answering) or stopped, named after the engine actually installed
@@ -89,17 +90,17 @@ const dockerOff = (long) => D.state === 'busy' ? (long ? `${D.engine} is running
   : D.engine === 'Docker Desktop' ? (long ? 'Docker Desktop is closed. Open it, then scan again.' : 'Docker Desktop is closed')
   : D.engine === 'Colima' ? (long ? 'Colima is stopped. Run colima start, then scan again.' : 'Colima is stopped')
   : (long ? `${D.engine || 'Docker'} isn't running. Start it, then scan again.` : `${D.engine || 'Docker'} isn't running`);
-const volReclaim = parseSize(D.df.find((r) => /Volume/i.test(r.Type))?.Reclaimable);
+const volReclaim = D.volumePrune ?? parseSize(D.df.find((r) => /Volume/i.test(r.Type))?.Reclaimable); // older scans: df's figure (counts named volumes too)
 const dfSize = D.df.reduce((a, r) => a + parseSize(r.Size), 0);
 const quick = (k) => (D.quick || []).find((x) => x.id === 'docker-quick-' + k) || {};
 const buildReclaim = parseSize(D.df.find((r) => /Build Cache/i.test(r.Type))?.Reclaimable);
 // Smart Clean only takes Docker's build cache: exact size, rebuilt on the next build. `docker system prune` also removes
 // stopped containers (which can hold data) and the df "reclaimable" counts images it won't touch, so it stays a careful choice.
 if (buildReclaim) reg({ id: 'docker-prune', name: 'Docker build cache', group: 'Docker', bytes: buildReclaim, cmd: quick('builder').cmd, action: quick('builder').action, level: 'safe', note: 'Layers Docker keeps to speed up builds. Rebuilt on the next build.' });
-if (volReclaim) reg({ id: 'docker-volumes', name: 'Docker volumes no container uses', group: 'Docker', bytes: volReclaim, cmd: quick('volumes').cmd, action: quick('volumes').action, level: 'caution', note: 'Database files and other data of deleted containers. Check before removing.' });
+if (volReclaim) reg({ id: 'docker-volumes', name: 'Unnamed Docker volumes no container uses', group: 'Docker', bytes: volReclaim, cmd: quick('volumes').cmd, action: quick('volumes').action, level: 'caution', note: 'Data left by deleted containers. Named volumes (databases you set up) are kept: remove those one by one on the Docker page.' });
 D.containers.forEach((c) => reg({ ...c, bytes: parseSize(c.size), group: 'Docker', level: 'caution' }));
-D.images.forEach((i) => reg({ ...i, bytes: parseSize(i.size), group: 'Docker', level: 'caution' }));
-D.volumes.forEach((v) => reg({ ...v, group: 'Docker', level: 'caution' }));
+D.images.forEach((i) => reg({ ...i, bytes: i.unique ?? parseSize(i.size), group: 'Docker', level: 'caution' }));
+D.volumes.forEach((v) => reg({ ...v, bytes: v.bytes || 0, group: 'Docker', level: 'caution' }));
 (S.ai.ollama || []).forEach((m) => reg({ ...m, bytes: parseSize(m.size), group: 'Models', level: 'caution' }));
 // "node /opt/homebrew/bin/rea mcp" -> "rea"; app bundles -> their binary name
 const RUNNERS = ['node', 'npx', 'python', 'python3', 'uv', 'uvx', 'bun', 'bunx', 'deno', 'npm', 'pnpm'];
@@ -108,8 +109,11 @@ const exeName = (cmd) => {
   const exe = base(t[0]);
   return RUNNERS.includes(exe) ? base(t.slice(1).find((x) => !x.startsWith('-')) || exe) : exe;
 };
+// one leftover item = everything one closed session (or one unknown tool) left running; Stop stops them all
+const procLine = (p) => [p.kind === 'Other' ? exeName(p.cmd) : p.kind, ...(p.ports || []).map((x) => ':' + x), fmt(p.rss), ago(secs(p.uptime))].join(' · ');
+const leftovers = (S.leftovers || []).map((l) => reg({ ...l, isSession: true, bytes: 0, path: (l.procs || []).map(procLine).join('; ') || `${l.count} processes · ${fmt(l.rss)} memory` }));
 const procs = S.processes.map((p) => {
-  const proj = p.kind === 'MCP' ? exeName(p.cmd) : (p.cmd.match(/\/([^/ ]+)\/node_modules\//) || [])[1];
+  const proj = p.kind === 'MCP' || p.kind === 'Other' ? exeName(p.cmd) : (p.cmd.match(/\/([^/ ]+)\/node_modules\//) || [])[1];
   const t = secs(p.uptime);
   // Claude · <chat title>, Codex · <thread name>; an MCP server started by a chat: MCP · rea · <chat title>
   const name = p.kind + (p.task ? ' · ' + p.task : proj ? ' · ' + proj : '') + (p.chat ? ' · ' + p.chat : '');
@@ -117,20 +121,32 @@ const procs = S.processes.map((p) => {
 });
 // dev tools first, big apps (one app = many helper processes) after
 const APPS = ['Claude', 'Cursor', 'Docker', 'Codex'];
-procs.sort((a, b) => APPS.includes(a.kind) - APPS.includes(b.kind) || b.rss - a.rss);
+procs.sort((a, b) => b.rss - a.rss); // what uses the most memory first
 // the page (and tab) where an item can be cleaned; Home links there instead of deleting itself
 const whereIs = (it) => it.id.startsWith('docker-') ? 'caches/docker' : caches.includes(it) || vitest.includes(it) ? `caches/${slug(it.group)}`
   : macJunk.includes(it) ? `mac/${slug(it.group)}` : hiddenSpace.includes(it) ? `hidden/${slug(it.group)}` : projects.includes(it) ? `projects/${slug(it.group)}` : 'caches';
 const cleanables = [...caches, ...macJunk, ...hiddenSpace.filter((x) => x.action && x.frees !== 'unknown'), ...projects, ...vitest, ...['docker-prune', 'docker-volumes'].filter((k) => REG.has(k)).map((k) => REG.get(k))].filter((x) => x.bytes > 0).sort((a, b) => b.bytes - a.bytes);
 // what Smart Clean takes: safe, has an action, and not a part of a folder that is itself taken (old logs inside their folder)
 const smartSafe = (x) => x.level === 'safe' && x.action && !(x.subsetOf && REG.get(x.subsetOf)?.level === 'safe');
+// careful AND gone for good (dropped, deleted, pruned): never picked by a bulk Select all, tagged Permanent
+const perm = (x) => !!x && x.level === 'caution' && ['delete', 'prune', 'tool'].includes(x.action?.kind);
+const levelTag = (x) => perm(x) ? '<span class="tag red" title="Deleted for good: it does not go to the Trash">Permanent</span>'
+  : x.level === 'caution' ? '<span class="tag warn" title="Holds things you may want. Goes to the Trash, so you can put it back">Careful</span>' : '';
+const known = (x) => (x?.frees === 'unknown' ? 0 : x?.bytes || 0); // what a clean surely frees
+const sz = (x) => (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes); // a VM trim gives back an unknown part of it
+// the page-wide Select all (across every card) leaves Permanent items for you to tick one by one
+const bulkTicks = (root) => [...root.querySelectorAll('.tick[data-id]')].filter((t) => !perm(REG.get(t.dataset.id)));
 const safeTotal = cleanables.filter(smartSafe).reduce((a, x) => a + x.bytes, 0);
 const allTotal = cleanables.filter((x) => !x.subsetOf).reduce((a, x) => a + x.bytes, 0); // old-log items are inside their folder's size
 const ALERT_IC = { // Lucide: triangle-alert, activity, key-round
   warn: svg('warn', 20), pulse: svg('processes', 20), key: svg('key', 20) };
 const AI_GROUPS = ['Claude', 'Codex', 'Gemini', 'Models', 'Kimi', 'OpenCode', 'Cline', 'Continue', 'Goose', 'Aider', 'Chat Apps'];
 const mcpDupes = (() => { const c = {}; S.ai.mcp.forEach((m) => (c[m.name] = (c[m.name] || 0) + 1)); return c; })();
-const forgotten = procs.filter((p) => p.secs > 86400 && !p.chat && !['Docker', 'Cursor', 'Claude', 'Ollama', 'LM Studio'].includes(p.kind)); // a helper whose chat is still open is in use
+// which AI tool session started a process: open (with its chat), closed (a leftover), or unknown tool
+const sesTag = (p) => !p.session ? '' : p.session.alive ? `<span class="tag" title="${esc(p.session.via ? 'Started in the folder this session works in' : 'Started by this session, which is still open')}">💬 ${esc(p.session.tool)}${p.chat && !p.task ? ' · ' + esc(p.chat.slice(0, 28)) : ''}</span>`
+  : `<span class="tag red" title="${esc(p.session.title ? 'Chat: ' + p.session.title : 'The session that started it has ended')}">${p.session.tool === 'unknown tool' ? 'Unknown tool' : esc(p.session.tool) + ' closed'}</span>`;
+const FORGOT = '<span class="tag red" title="Running for over a day and not part of an open chat or app">Forgotten?</span>';
+const forgotten = procs.filter((p) => p.secs > 86400 && !p.chat && !p.session?.alive && !p.leftover && !['Docker', 'Cursor', 'Claude', 'Ollama', 'LM Studio'].includes(p.kind)); // a helper whose chat is still open is in use
 
 // ---------- pieces ----------
 const tick = (id, round) => `<input type="checkbox" class="tick${round ? ' round' : ''}" data-id="${esc(id)}" ${sel.has(id) ? 'checked' : ''} aria-label="Select">`;
@@ -141,18 +157,24 @@ const selAll = '<button class="selall" data-selall>Select all</button>';
 const listCard = (title, rows, { icon = '', cls = '', end = '', act = 'Clean', foot = '' } = {}) => card(title,
   `<ul class="list">${rows}</ul>${foot}${act ? `<button class="btn yellow block card-clean" data-clean-card data-act="${act}" disabled>Select items to ${act.toLowerCase()}</button>` : ''}`,
   { icon, cls: cls + ' list-card', end: end + (rows.includes('class="tick') ? selAll : '') });
-const row = (it, { emo, sub, right = '', check = true, href = '' } = {}) => `<li class="row${href ? ' go' : ''}"${href ? ` data-href="${esc(href)}" role="link" tabindex="0"` : ''}>${check ? tick(it.id) : ''}
+const row = (it, { emo, sub, right = '', check = true, href = '', open = false } = {}) => `<li class="row${href || open ? ' go' : ''}"${href ? ` data-href="${esc(href)}" role="link" tabindex="0"` : open ? ` data-open="${esc(it.id)}" role="button" tabindex="0" aria-label="Details: ${esc(it.name)}"` : ''}>${check ? tick(it.id) : ''}
   <span class="emo">${emo || EMO[it.group] || '📁'}</span>
   <span class="main"><b>${esc(it.name)}</b><small>${esc(sub ?? it.path ?? '')}</small></span>${right ? `<span class="meta">${right}</span>` : ''}</li>`;
 const card = (title, body, { cls = '', icon = '', end = '' } = {}) => `<section class="card ${cls}"><div class="card-h">${icon ? `<span class="ci">${icon}</span>` : ''}${title}<span class="end">${end}</span></div>${body}</section>`;
 const empty = (emo, text) => `<div class="empty"><span class="big">${emo}</span>${text}</div>`;
 const stat = (color, value, label) => `<div class="stat tile ${color}" style="min-height:0"><b>${value}</b><small>${label}</small></div>`;
-const gauge = (p, a) => `<svg class="gauge" viewBox="0 0 100 56"><path d="M10 50a40 40 0 0 1 80 0" stroke="#fff" stroke-width="12"/><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-width="12" pathLength="100" stroke-dasharray="${Math.max(2, Math.min(100, p))} 100"/></svg>`; // flat colour, no gradient
+const gauge = (p, a) => `<svg class="gauge" viewBox="0 0 100 56"><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-opacity=".22" stroke-width="12"/><path d="M10 50a40 40 0 0 1 80 0" stroke="${a}" stroke-width="12" pathLength="100" stroke-dasharray="${Math.max(2, Math.min(100, p))} 100"/></svg>`; // flat colour, no gradient
+// disk as a half gauge: used in white, the part of it Sweepy found in yellow at its end (what cleaning could give back), free as the track
+const ARC = 'M8 52a42 42 0 0 1 84 0';
+const diskGauge = (dk) => { const used = (1 - dk.free / dk.total) * 100, found = Math.min(used, allTotal / dk.total * 100), f = allTotal ? Math.max(found, 1.5) : 0;
+  return `<div class="disk-gauge" role="img" aria-label="${fmt(dk.free)} free of ${fmt(dk.total)}; Sweepy found ${fmt(allTotal)}"><svg viewBox="0 0 100 56" aria-hidden="true">
+    <path class="t" d="${ARC}"/><path class="u" d="${ARC}" pathLength="100" stroke-dasharray="${Math.max(0, used - f)} 100"/>${f ? `<path class="f" d="${ARC}" pathLength="100" stroke-dasharray="${f} 100" stroke-dashoffset="${-(used - f)}"/>` : ''}</svg>
+    <b>${fmt(dk.free)}</b><span>free of ${fmt(dk.total)}</span>${allTotal ? `<small><i></i>Sweepy found ${fmt(allTotal)}</small>` : ''}</div>`; };
 const memTag = (b) => `<span class="tag ${b > 500e6 ? 'red' : b > 150e6 ? 'orange' : ''}">◉ ${fmt(b)}</span>`;
 
 // ---------- views ----------
 let procFilter = 'All';
-const PF = { All: () => true, Tests: (p) => /Vitest|Jest|Browser/.test(p.kind), Servers: (p) => /Next|Vite|Storybook|Bundler|Python/.test(p.kind), AI: (p) => /MCP|Ollama|LM|Claude|Codex|Cursor/.test(p.kind), Docker: (p) => p.kind === 'Docker' };
+const PF = { All: () => true, Tests: (p) => /Vitest|Jest|Browser/.test(p.kind), Servers: (p) => /Next|Vite|Storybook|Bundler|Python|Dev server|Watcher|Tunnel/.test(p.kind) || !!p.ports, AI: (p) => /MCP|Ollama|LM|Claude|Codex|Cursor/.test(p.kind), Docker: (p) => p.kind === 'Docker' };
 
 const CARDS = [['hero', 'Free-Up Summary'], ['side', 'Biggest Space Eater'], ['stats', 'Quick Numbers'], ['clean', 'Biggest Items'], ['run', 'Running Now'], ['kit', 'AI Toolkit'], ['space', 'Space by Type']];
 const hidden = new Set(); // ponytail: home adapts to what's installed, so no Customise
@@ -165,7 +187,7 @@ function home() {
   const days = Object.keys(PF).filter((k) => k === 'All' || procs.some(PF[k])).map((k) => `<button class="day${k === procFilter ? ' on' : ''}" data-pf="${k}">${procs.filter(PF[k]).length}<small>${k}</small></button>`).join('');
   const timeline = runList.length ? `<ul class="timeline">${runList.slice(0, 12).map((p) => `<li class="go" data-href="#processes" role="link" tabindex="0"><span class="dot"></span><div>
       <div class="t">PID ${p.pid} · up ${ago(p.secs)}</div><div class="n" title="${esc(p.full)}">${esc(p.name)}</div>
-      ${memTag(p.rss)} <span class="tag">⏱ ${ago(p.secs)}</span>${p.secs > 86400 && forgotten.includes(p) ? ' <span class="tag red">Forgotten?</span>' : ''}</div></li>`).join('')}</ul>` : empty('😴', 'Nothing running here');
+      ${memTag(p.rss)} <span class="tag">⏱ ${ago(p.secs)}</span>${p.secs > 86400 && forgotten.includes(p) ? ' ' + FORGOT : ''}</div></li>`).join('')}</ul>` : empty('😴', 'Nothing running here');
 
   const aiCache = caches.filter((c) => AI_GROUPS.includes(c.group)).reduce((a, c) => a + c.bytes, 0);
   const runningC = D.containers.filter((c) => c.state === 'running').length;
@@ -177,20 +199,23 @@ function home() {
   const freeze = m && swapP > 0.8 && dk && dk.free < 10e9; // full swap + nearly full disk: the Mac can stall
   const leftRss = leftovers.reduce((t, l) => t + l.rss, 0), leftN = leftovers.reduce((t, l) => t + l.count, 0);
   // calm notice: a normal card; the small icon tile carries the colour (no stripe, no tinted fill)
-  const alert = freeze || leftN ? `<section class="card alert ${freeze ? 'red' : 'orange'}"><span class="alert-ic">${freeze ? ALERT_IC.warn : ALERT_IC.pulse}</span>
-      <div><b>${freeze ? 'Your Mac may freeze soon' : `${leftN} leftover test process${leftN > 1 ? 'es' : ''} · ${fmt(leftRss)} of memory`}</b>
-      <p>${freeze ? `Swap is ${fmt(m.swapUsed)} of ${fmt(m.swapTotal)} with only ${fmt(dk.free)} of disk free.${leftN ? ` ${leftN} leftover processes hold ${fmt(leftRss)}.` : ' Free some disk below.'}` : 'Their parent exited, so nothing is using them.'}</p></div>
-      ${leftN ? `<button class="btn ${freeze ? 'yellow' : 'ghost'} sm" data-clean-list="${esc(leftovers.map((l) => l.id).join('|'))}">Stop ${leftN > 1 ? 'all' : 'it'}</button>` : ''}</section>` : '';
+  // Dismiss hides the notice for these leftovers; it comes back when a new one shows up (or the Mac may freeze)
+  const seenLeft = (() => { try { return new Set(JSON.parse(localStorage.getItem('sweepy-left-dismissed') || '[]')); } catch { return new Set(); } })();
+  const newLeft = leftovers.some((l) => !seenLeft.has(l.id));
+  const alert = freeze || (leftN && newLeft) ? `<section class="card alert ${freeze ? 'red' : 'orange'}"><span class="alert-ic">${freeze ? ALERT_IC.warn : ALERT_IC.pulse}</span>
+      <div><b>${freeze ? 'Your Mac may freeze soon' : `${leftN} leftover process${leftN > 1 ? 'es' : ''} · ${fmt(leftRss)} of memory`}</b>
+      <p>${freeze ? `Swap is ${fmt(m.swapUsed)} of ${fmt(m.swapTotal)} with only ${fmt(dk.free)} of disk free.${leftN ? ` ${leftN} leftover processes hold ${fmt(leftRss)}.` : ' Free some disk below.'}` : 'The AI tool session or parent that started them has ended, so nothing is using them.'}</p></div>
+      ${leftN ? `<a class="btn ghost sm" href="#sessions">See</a>` : ''}${freeze ? '' : `<button class="btn ghost sm" data-dismiss-left="${esc(JSON.stringify(leftovers.map((l) => l.id)))}">Dismiss</button>`}</section>` : '';
   const hero = `<section class="card hero a-hero"><div class="hero-text">
       <h2>Free up <em>${fmt(safeTotal)}</em> safely</h2>
       <p>${fmt(allTotal)} found in ${cleanables.length} places. ${fmt(allTotal - safeTotal)} holds things you may want, so it waits for you to look.</p>
       <div class="hero-actions"><button class="btn yellow" data-clean="safe">🧹 Smart Clean</button><a class="btn glass" href="#caches">Review everything</a></div></div>
-    ${dk ? `<div class="disk-ring" style="--p:${usedP}" role="img" aria-label="${fmt(dk.free)} free of ${fmt(dk.total)}"><div><b>${fmt(dk.free)}</b><span>free of ${fmt(dk.total)}</span></div></div>` : ''}</section>`;
+    ${dk ? diskGauge(dk) : ''}</section>`;
 
   // 2. the four numbers people ask about
   const stats = `<div class="a-stats tiles4">
-    ${D.installed ? `<a class="tile blue" href="#docker"><h4>Docker</h4><svg class="wave" viewBox="0 0 200 80" preserveAspectRatio="none"><path d="M0 20C40 0 60 40 100 22s70-10 100 6v52H0z" fill="#84cbfc" stroke="none"/></svg>
-      <div class="v">${D.running ? runningC + ' running' : D.state === 'busy' ? 'Busy' : 'Off'}<small>${D.running ? D.containers.length + ' containers · ' + fmt(dfSize) : dockerOff()}</small></div></a>`
+    ${D.installed ? `<a class="tile blue" href="#docker"><h4>Docker</h4><svg class="wave" viewBox="0 0 200 80" preserveAspectRatio="none"><path d="M0 20C40 0 60 40 100 22s70-10 100 6v52H0z" style="fill:var(--wave)" stroke="none"/></svg>
+      <div class="v">${D.running ? runningC + ' running' : D.state === 'busy' ? 'Busy' : 'Off'}<small>${D.running ? D.containers.length + ' containers · ' + fmt(dfSize) + ' in Docker' : dockerOff()}</small></div></a>`
     : `<a class="tile blue" href="#processes/ports"><h4>Open ports</h4><div class="v">${S.ports.length}<small>apps listening for connections</small></div></a>`}
     <a class="tile green" href="#processes"><h4>Dev tools running</h4><svg class="pulse" viewBox="0 0 160 34"><path d="M0 18h40l6-12 8 24 6-18 5 6h25l6-14 8 22 5-8h51"/></svg><div class="v">${devProcs}<small>${forgotten.length ? forgotten.length + ' up over a day' : procs.length + ' processes in all'}</small></div></a>
     <a class="tile pink" href="#caches"><h4>AI caches</h4>${gauge(allTotal ? (aiCache / allTotal) * 100 : 0, '#ff5b6e', '#ffa3ae')}<div class="v">${fmt(aiCache)}<small>models + chat history</small></div></a>
@@ -198,14 +223,14 @@ function home() {
 
   const top = cleanables.filter((c) => bigFilter === 'all' || c.level === bigFilter).slice(0, 7);
   // view only: each row opens the tab where it can be cleaned (with its notes and the rest of its group)
-  const cleanList = top.length ? `<ul class="list">${top.map((it) => row(it, { check: false, href: '#' + whereIs(it), sub: it.group + (it.level === 'safe' ? ' · ✦ Safe' : ' · Careful'), right: `<span class="size">${fmt(it.bytes)}</span><span class="chev">›</span>` })).join('')}</ul>` : empty('✨', 'Nothing big to clean');
+  const cleanList = top.length ? `<ul class="list">${top.map((it) => row(it, { check: false, href: '#' + whereIs(it), sub: `${it.group} · ${LEVEL_TEXT[levelOf(it)][1]}`, right: `<span class="size">${fmt(it.bytes)}</span><span class="chev">›</span>` })).join('')}</ul>` : empty('✨', 'Nothing big to clean');
 
   const k = S.ai, mx = Math.max(k.skills.length, k.mcp.length, k.plugins.length, 1);
   const ringEl = (label, n, c) => `<div class="ring-wrap"><div class="ring" style="--p:${(n / mx) * 100};--c:${c}"><div><span>${label}</span><b>${n}</b></div></div></div>`;
   const dupeN = Object.values(mcpDupes).filter((n) => n > 1).length;
   const issues = AI_ALL.filter((x) => x.level !== 'ok').length;
   const toolkit = `<div class="rings">${ringEl('Skills', k.skills.length, '#8bd45b')}${ringEl('MCP', k.mcp.length, '#ffa24d')}${ringEl('Plugins', k.plugins.length, '#9b84ff')}</div>
-    <p class="note">${issues ? `<a class="tag orange" href="#skills">⚠ ${issues} need a safety look</a> ` : '<span class="tag green">✓ No safety problems</span> '}${dupeN ? `<span class="tag">${dupeN} MCP set up twice</span>` : ''}</p>
+    <p class="note">${issues ? `<a class="tag orange" href="#skills">⚠ ${issues} add-ons need a look</a> ` : '<span class="tag green">✓ No safety problems</span> '}${dupeN ? `<span class="tag">${dupeN} MCP set up twice</span>` : ''}</p>
     <p class="installed push" title="${esc(k.clis.join(', '))}">${k.clis.length ? `Installed: <b>${k.clis.map(esc).join(', ')}</b>` : 'No AI apps found'}</p>`;
 
   // Space by Type: one split bar + a list, counting only what Sweepy found to clean (so it adds up with the hero)
@@ -227,7 +252,7 @@ function home() {
   const TINT = { Claude: 'claude', Codex: 'ink', 'Chat Apps': 'ink', Docker: 'blue', 'VM Disks': 'blue', Models: 'yellow', 'Local Databases': 'teal', Packages: 'green', Build: 'green', Testing: 'green', 'Node Modules': 'green', 'Python Venvs': 'green', 'Rust Builds': 'green' };
   const side = big ? `<aside class="card side a-side"><div class="hero-img t-${TINT[big.group] || 'purple'}"><span class="hero-chip">${EMO[big.group] || ''} ${esc(big.group)}</span><span class="big-size">${fmt(big.bytes).replace(' ', '<small>')}</small></span><span class="hero-share">${Math.round((big.bytes / (allTotal || 1)) * 100)}% of everything found</span></div>
       <h2>${esc(big.name)}</h2><p>${esc(big.note || big.path || '')}</p>
-      <div class="chips"><span class="tag green">${esc(big.group)}</span><span class="tag">◉ ${fmt(big.bytes)}</span>${lvl(big.level)}</div>
+      <div class="chips"><span class="tag green">${esc(big.group)}</span><span class="tag">◉ ${fmt(big.bytes)}</span>${levelTag(big) || lvl(big.level)}</div>
       <a class="btn ghost" href="#${whereIs(big)}">Open in ${esc(big.group)} ${svg('arrow', 13)}</a></aside>`
     : `<aside class="card side a-side"><div class="hero-img"><span class="big-size">0<small>GB</small></span></div><h2>All tidy!</h2><p>Nothing big found.</p></aside>`;
 
@@ -235,7 +260,7 @@ function home() {
     clean: card('Biggest Items', `<div class="fill">${cleanList}</div>`, { cls: 'a-clean list-card', icon: '🧺', end: `${bigMenu()}<a class="arrow" href="#caches" aria-label="Open Dev Space">${svg('arrow')}</a>` }),
     run: card('Running Now', `<div class="days">${days}</div><div class="fill">${timeline}</div>`, { cls: 'a-run', icon: svg('processes'), end: `<a class="arrow" href="#processes" aria-label="Open running processes">${svg('arrow')}</a>` }),
     kit: card('AI Toolkit', toolkit, { cls: 'a-kit', icon: svg('ai'), end: `<a class="arrow" href="#skills" aria-label="Open AI tools">${svg('arrow')}</a>` }),
-    space: card('Space by Type', bars, { cls: 'a-space', icon: svg('projects') }) };
+    space: card(`Space by Type <small>of ${fmt(allTotal)} found</small>`, bars, { cls: 'a-space', icon: svg('projects') }) };
   const shown = CARDS.filter(([id]) => !hidden.has(id));
   return `${alert}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
 }
@@ -243,11 +268,17 @@ function home() {
 function docker() {
   if (!D.installed) return card('Docker', empty('🐳', 'Docker isn’t installed on this Mac.'), { cls: 'span3' });
   if (!D.running) return card('Docker', empty('😴', dockerOff(true)), { cls: 'span3' });
-  const stats = D.df.map((r, i) => stat(['blue', 'cream', 'green', 'pink'][i % 4], fmt(parseSize(r.Size)), `${esc(r.Type)} · ${r.TotalCount} (${r.Active} active)<br>${esc(r.Reclaimable)} reclaimable`)).join('');
-  const quick = (D.quick || []).map((q) => row({ id: q.id, name: q.name, path: q.cmd }, { emo: '⚡', check: false, right: lvl(q.level) + (APP ? copyBtn(q.action, 'Run') : `<button class="copy" data-cmd="${esc(q.cmd)}">Copy</button>`) })).join('');
+  const stats = D.df.map((r, i) => stat(['blue', 'cream', 'green', 'pink'][i % 4], fmt(parseSize(r.Size)), `${esc(r.Type)} · ${r.TotalCount} (${r.Active} active)<br>${fmt(parseSize(r.Reclaimable))} Docker could free`)).join('');
+  const quick = (D.quick || []).map((q) => row({ id: q.id, name: q.name, path: q.cmd }, { emo: '⚡', check: false, right: (levelTag(q) || lvl(q.level)) + (APP ? copyBtn(q.action, 'Run') : `<button class="copy" data-cmd="${esc(q.cmd)}">Copy</button>`) })).join('');
   const cont = D.containers.map((c) => row(c, { emo: c.state === 'running' ? '🟢' : '⚪', sub: `${c.image} · ${c.status}${c.ports ? ' · ' + c.ports : ''}`, right: `<span class="size">${fmt(parseSize(c.size))}</span>` })).join('');
-  const imgs = D.images.map((i) => row(i, { emo: '🧱', sub: i.created, right: `${i.name.includes('<none>') ? '<span class="tag red">Dangling</span>' : ''}<span class="size">${fmt(parseSize(i.size))}</span>` })).join('');
-  const vols = D.volumes.map((v) => /^[0-9a-f]{64}$/.test(v.name) ? row({ ...v, name: v.name.slice(0, 12) + '…' }, { emo: '💾', sub: 'Unnamed volume · ' + v.driver, right: '<span class="tag">Unnamed</span>' }) : row(v, { emo: '💾', sub: v.driver })).join('');
+  // sorted by what removing frees; the full size (with layers other images share) goes in the subtitle
+  const imgs = [...D.images].sort((a, b) => (b.unique ?? parseSize(b.size)) - (a.unique ?? parseSize(a.size))).map((i) => row(i, { emo: '🧱',
+    sub: i.created + (i.unique != null && parseSize(i.size) - i.unique > 1e6 ? ` · ${fmt(parseSize(i.size))} with layers other images share` : ''),
+    right: `${i.name.includes('<none>') ? '<span class="tag red">Dangling</span>' : ''}<span class="size">${fmt(i.unique ?? parseSize(i.size))}</span>` })).join('');
+  // biggest first, unused before used; each says whether a container still needs it
+  const vols = [...D.volumes].sort((a, b) => (a.links > 0) - (b.links > 0) || (b.bytes || 0) - (a.bytes || 0)).map((v) => row({ ...v, name: v.anonymous ? v.name.slice(0, 12) + '…' : v.name },
+    { emo: '💾', sub: `${v.anonymous ? 'Unnamed · ' : ''}${v.links == null ? v.driver : v.links ? `Used by ${v.links} container${v.links > 1 ? 's' : ''}` : 'No container uses it'}`,
+      right: `${v.links > 0 ? '<span class="tag green">In use</span>' : v.links === 0 ? '<span class="tag">Not used</span>' : ''}${v.bytes ? `<span class="size">${fmt(v.bytes)}</span>` : ''}` })).join('');
   return `<div class="grid g4" style="margin-bottom:20px">${stats}</div><div class="cols2"><div class="col">
     ${card('Quick Clean', `<ul class="list">${quick}</ul>`, { icon: '⚡' })}
     ${imgs ? listCard(`Images <small>${D.images.length}</small>`, imgs, { icon: '🧱', act: 'Remove' }) : card('Images', empty('📭', 'No images'), { icon: '🧱' })}</div><div class="col">
@@ -266,8 +297,8 @@ function groupedPage(list, what, opts = {}) {
   const lim = opts.limit || Infinity;
   const cards = groups.map(([g, l]) => listCard(
     `${g} <small>${fmt(sum(l.filter((c) => !c.subsetOf)))}</small>`,
-    l.sort((a, b) => b.bytes - a.bytes).slice(0, lim).map((c) => row(c, { check: !!c.action, sub: c.note ? `${c.path} — ${c.note}` : c.path,
-      right: `${c.action?.kind === 'admin' ? '<span class="tag purple">🔒 Password</span>' : ''}${c.lastUsed != null ? `<span class="tag">${c.lastUsed}d ago</span>` : ''}${c.level === 'caution' ? '<span class="tag warn">Careful</span>' : ''}<span class="size">${fmt(c.bytes)}</span>${c.action || !c.cmd ? '' : `<button class="copy" data-cmd="${esc(c.cmd)}">Copy command</button>`}` })).join(''),
+    l.sort((a, b) => b.bytes - a.bytes).slice(0, lim).map((c) => row(c, { check: !!c.action, open: true, sub: c.note ? `${c.path} — ${c.note}` : c.path,
+      right: `${c.action?.kind === 'admin' ? '<span class="tag purple">🔒 Password</span>' : ''}${c.lastUsed != null ? `<span class="tag">${c.lastUsed}d ago</span>` : ''}${levelTag(c)}<span class="size">${sz(c)}</span>${c.action || !c.cmd ? '' : `<button class="copy" data-cmd="${esc(c.cmd)}">Copy command</button>`}` })).join(''),
     { icon: EMO[g] || '📁', act: opts.compact === false ? 'Clean' : null, foot: l.length > lim && opts.more ? `<a class="card-link" href="${opts.more(g)}">Show all ${l.length} ${svg('arrow', 13)}</a>` : '' }));
   const heights = groups.map(([, l]) => Math.min(l.length, lim) + (opts.compact === false ? 3 : 2));
   const at = opts.extraAt ?? cards.length;
@@ -276,11 +307,11 @@ function groupedPage(list, what, opts = {}) {
   // two columns, each card goes to the shorter one (so both columns start at the same height)
   const cols = [[], []], h = [0, 0];
   cards.forEach((c, i) => { const k = h[0] <= h[1] ? 0 : 1; cols[k].push(c); h[k] += heights[i]; });
-  const n = groups.reduce((t, [, l]) => t + l.slice(0, lim).filter((c) => c.action).length, 0); // rows shown on this page (the All tab shows the top few per card)
-  const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span><button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
-  const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action), safe = sum(safeL);
+  const n = groups.reduce((t, [, l]) => t + l.slice(0, lim).filter((c) => c.action && !perm(c)).length, 0); // rows shown on this page (the All tab shows the top few per card)
+  const bar = n ? `<div class="page-bar"><span class="muted"><b class="sel-page">0</b> of ${n} selected</span>${list.some(perm) ? '<span class="muted sel-hint">Permanent ones you tick yourself</span>' : ''}<button class="selall" data-selall-page>Select all ${n}</button><button class="btn yellow sm" data-clean-page disabled>Select items to clean</button></div>` : '';
+  const tot = sum(list.filter((c) => !c.subsetOf)), safeL = list.filter((c) => c.level === 'safe' && c.action && c.frees !== 'unknown'), safe = sum(safeL);
   return `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(tot), what)}${stat('green', fmt(safe), 'safe to clean')}${stat('pink', fmt(tot - safe), 'needs a look first')}<button class="stat tile blue tile-btn" data-clean-list="${esc(safeL.map((c) => c.id).join('|'))}" ${safe ? '' : 'disabled'}><b>🧹 Clean safe</b><small>${fmt(safe)} in one click</small></button></div>
-    ${bar}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
+    ${bar}${list.some((c) => c.level === 'caution') ? LEGEND : ''}${cards.length ? `<div class="cols2">${cols.map((c) => `<div class="col">${c.join('')}</div>`).join('')}</div>` : card('Nothing Found', empty('✨', 'All tidy here'), {})}`;
 }
 // ---------- Dev Space: everything developer and AI tools keep, with a tab per group and Docker ----------
 // ---------- Tabbed pages: All (bento of every group, "Show all" opens its tab) + one tab per group ----------
@@ -379,7 +410,7 @@ function appsView() {
   const order = [...built].sort((a, b) => b.nLines - a.nLines || b.dz - a.dz), top = order[0] && order[0].nLines >= 3 ? order[0] : null;
   const cards = (top ? top.html(true) : '') + order.filter((c) => c !== top).map((c) => c.html(false)).join('');
   const sum = (k) => built.reduce((t, c) => t + c[k], 0);
-  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(sum('dz')), 'used by AI apps')}${stat('green', sum('n'), 'chats running')}${stat('pink', sum('issues'), 'add-ons need a look')}${stat('blue', sum('on'), 'sharing switches on')}</div>`;
+  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('cream', fmt(sum('dz')), 'used by AI apps')}${stat('green', sum('n'), 'chats running')}${stat('pink', AI_ALL.filter((x) => x.level !== 'ok').length, 'add-ons need a look')}${stat('blue', sum('on'), 'sharing switches on')}</div>`;
   const both = bothBilled();
   const warn = both.length ? `<section class="card alert red"><span class="alert-ic">${ALERT_IC.key}</span><div><b>${both.map((h) => esc(h.name)).join(', ')}: billed to your API key, not your plan</b>
       <p>You're signed in to a plan, but an API key is also set, and the key wins, so every request is charged to it. To use your plan, remove <code>ANTHROPIC_API_KEY</code> from your shell settings (and any <code>apiKeyHelper</code> or <code>env.ANTHROPIC_API_KEY</code> in <code>~/.claude/settings.json</code>), then restart the tool.</p></div></section>` : '';
@@ -535,6 +566,9 @@ const fileOf = (x) => x.kind === 'skill' ? { path: x.path + '/SKILL.md', label: 
   : (x.kind === 'agent' || x.kind === 'command') ? { path: x.path, label: x.path.split('/').pop() }
   : x.kind === 'plugin' ? { path: x.path + '/.claude-plugin/plugin.json', label: 'plugin.json' } : { path: null, label: 'Configuration' };
 let itemDoc = null;
+// code colours (Dracula): one pass over the raw text, each piece escaped. No lookbehind: older Safari (macOS 13) can't parse it.
+const HL = /(\/\/[^\n]*|#[ \t][^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(\d+(?:\.\d+)?)\b|\b(const|let|var|function|return|if|else|for|while|import|from|export|async|await|def|class|new|try|catch|true|false|null|None|True|False)\b|(--[a-zA-Z][\w-]*)|([A-Za-z_$][\w$]*)(?=\()/g;
+const hl = (s) => { let out = '', i = 0; for (const m of s.matchAll(HL)) { const c = m[1] ? (/^(\/\/|#)/.test(m[1]) ? 'c' : 's') : m[2] ? 'n' : m[3] ? 'k' : m[4] ? 'f' : 'fn'; out += esc(s.slice(i, m.index)) + `<span class="hl-${c}">${esc(m[0])}</span>`; i = m.index + m[0].length; } return out + esc(s.slice(i)); };
 function renderMd(src) {
   let fm = '';
   const m = src.match(/^---\n([\s\S]*?)\n---\n?/);
@@ -544,14 +578,14 @@ function renderMd(src) {
   }
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const out = []; let list = null, code = null, para = [];
+  const out = [], stack = []; let code = null, para = []; // stack: open lists, innermost last, each { t: 'ul'|'ol', ind }
   const endPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
-  const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const endList = () => { while (stack.length) out.push(`</li></${stack.pop().t}>`); };
   const lines = src.split('\n');
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (code !== null) { if (/^\s*```/.test(line)) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; } else code.push(line); continue; }
+    if (code !== null) { if (/^\s*```/.test(line)) { out.push(`<pre><code>${hl(code.join('\n'))}</code></pre>`); code = null; } else code.push(line); continue; }
     if (/^\s*```/.test(line)) { endPara(); endList(); code = []; continue; }
     // a pipe table: header row, then a |---|:---:| row, then body rows
     if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
@@ -567,13 +601,23 @@ function renderMd(src) {
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { endPara(); endList(); out.push('<hr>'); continue; }
     const h = line.match(/^(#{1,4})\s+(.*)/);
     if (h) { endPara(); endList(); out.push(`<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`); continue; }
-    const li = line.match(/^\s*([-*]|\d+\.)\s+(.*)/);
-    if (li) { endPara(); const t = /\d/.test(li[1]) ? 'ol' : 'ul'; if (list !== t) { endList(); out.push(`<${t}>`); list = t; } out.push(`<li>${inline(li[2])}</li>`); continue; }
-    if (!line.trim()) { endPara(); endList(); continue; }
+    // lists nest by indentation, and a numbered list keeps counting across the bullets and blank lines inside it
+    const li = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)/);
+    if (li) {
+      endPara();
+      const ind = li[1].replace(/\t/g, '    ').length, t = /\d/.test(li[2]) ? 'ol' : 'ul', n = parseInt(li[2], 10);
+      while (stack.length && stack.at(-1).ind > ind) out.push(`</li></${stack.pop().t}>`);
+      if (stack.length && stack.at(-1).ind === ind && stack.at(-1).t !== t) out.push(`</li></${stack.pop().t}>`);
+      if (!stack.length || stack.at(-1).ind < ind) { out.push(`<${t}${t === 'ol' && n > 1 ? ` start="${n}"` : ''}>`); stack.push({ t, ind }); }
+      else out.push('</li>');
+      out.push(`<li>${inline(li[3])}`); continue;
+    }
+    if (!line.trim()) { endPara(); const next = lines.slice(i + 1).find((l) => l.trim()); if (!next || !/^\s*([-*]|\d+\.)\s|^\s{2,}\S/.test(next)) endList(); continue; }
+    if (stack.length && /^\s{2,}\S/.test(line)) { out.push(`<p>${inline(line.trim())}</p>`); continue; } // an indented line under a list item belongs to it
     if (/^>\s?/.test(line)) { endPara(); endList(); out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`); continue; }
     endList(); para.push(line.trim());
   }
-  if (code !== null) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  if (code !== null) out.push(`<pre><code>${hl(code.join('\n'))}</code></pre>`);
   endPara(); endList();
   return fm + out.join('');
 }
@@ -613,7 +657,7 @@ async function loadItemFile(id) {
 }
 function showDoc() {
   const d = $('#doc'); if (!d || !itemDoc) return;
-  d.innerHTML = itemDoc.path && /\.md$/.test(itemDoc.path) ? renderMd(itemDoc.text) || '<p class="muted">Empty file.</p>' : `<pre>${esc(itemDoc.text) || 'Nothing to show.'}</pre>`;
+  d.innerHTML = itemDoc.path && /\.md$/.test(itemDoc.path) ? renderMd(itemDoc.text) || '<p class="muted">Empty file.</p>' : `<pre class="code">${hl(itemDoc.text) || 'Nothing to show.'}</pre>`;
   const eb = $('[data-edit]'); if (eb) eb.hidden = false;
 }
 document.addEventListener('click', async (e) => {
@@ -662,7 +706,56 @@ function startupList(rows) {
   const order = S.startup.map((x, i) => [x.missing * 2 + x.keepAlive, i]).sort((a, b) => b[0] - a[0]).map(([, i]) => rows[i]);
   return `<ul class="list">${order.join('')}</ul>`; // every item; the page scrolls
 }
+// open AI tool sessions (one tool process = one session): what each one started, plus the tool's own process, biggest first
+function openSessions() {
+  const g = new Map();
+  for (const p of procs) if (p.session?.alive) { const k = p.session.owner ? `${p.session.tool}-${p.session.owner}` : p.session.id; (g.get(k) || g.set(k, { s: p.session, list: [] }).get(k)).list.push(p); }
+  return [...g.values()].map((x) => { const own = procs.find((p) => p.pid === x.s.owner && !x.list.includes(p)); if (own) x.list.unshift(own);
+    x.title = own?.task || x.s.title || x.list.find((p) => p.chat)?.chat || (x.list.find((p) => p.cwd)?.cwd || '').split('/').pop(); return x; })
+    .sort((a, b) => b.list.reduce((t, p) => t + p.rss, 0) - a.list.reduce((t, p) => t + p.rss, 0));
+}
 const RUN_IC = { Tests: '🧪', Servers: '⚡', AI: '🤖', Docker: '🐳', Startup: '🚀', Ports: '🔌' }; // same tab icons as the other pages
+// AI Sessions (Monitor): every AI tool session and what it runs. Open ones first; closed ones and unknown-tool leftovers
+// below with Stop all. A row opens the session's sheet (when it started, folder, each process with its ports and Stop).
+let openSes = null;
+const sesOpen = () => openSes ||= openSessions().map((x) => reg({ id: 'ses-' + (x.s.id || x.s.tool + '-' + x.s.owner), isSession: true, group: 'AI Sessions', tool: x.s.tool,
+  session: x.s, owner: x.s.owner, list: x.list, name: x.s.tool + (x.title ? ' · ' + x.title : ''), rss: x.list.reduce((t, p) => t + p.rss, 0), count: x.list.length, ports: x.list.flatMap((p) => p.ports || []) }));
+// a chat's own process (claude, codex…) opens its whole session; the AI tools' own processes (chats, the apps) have no
+// Stop here: that would end a chat or break the app, so they're closed from their own window
+const chatOf = (p) => sesOpen().find((s) => s.owner === p.pid);
+const toolProc = (p) => ['Claude', 'Codex', 'Cursor'].includes(p.kind) || !!chatOf(p);
+const sesList = (x) => x.list || (x.procs || []).map((p) => REG.get('proc-' + p.pid)).filter(Boolean);
+const portTags = (ports) => (ports || []).map((x) => `<span class="tag blue">:${x}</span>`).join('');
+function sessionsView() {
+  const open = sesOpen(), leftRss = leftovers.reduce((t, l) => t + l.rss, 0);
+  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('green', open.length, 'open AI sessions')}${stat('pink', fmt(open.reduce((t, x) => t + x.rss, 0)), 'memory they use')}${stat('cream', leftovers.reduce((t, l) => t + l.count, 0), 'leftover processes')}${stat('blue', fmt(leftRss), 'stopping them frees')}</div>`;
+  const rows = open.map((x) => row(x, { emo: '💬', check: false, open: true, sub: x.list.map((p) => procLine({ ...p, cmd: p.full })).join('; '),
+    right: `${portTags(x.ports)}<span class="tag">${x.count} process${x.count > 1 ? 'es' : ''}</span>${memTag(x.rss)}` })).join('');
+  const lefts = leftovers.map((l) => row(l, { emo: '🧟', open: true, sub: `${l.note} ${l.path}`, right: `${portTags(l.ports)}${memTag(l.rss)}${copyBtn(l.action, `Stop ${l.count > 1 ? 'all ' + l.count : 'it'}`)}` })).join('');
+  return `${stats}<div class="grid">${lefts ? listCard(`Closed Sessions and Leftovers <small>${leftovers.length}</small>`, lefts, { icon: '🧟', act: 'Stop' }) : ''}
+    ${card(`Open AI Sessions <small>${open.length}</small>`, rows ? `<ul class="list">${rows}</ul>` : empty('💤', 'No AI tool session is running'), { icon: '💬' })}</div>`;
+}
+function openSession(x) {
+  const list = sesList(x), ses = x.session || {}, closed = !ses.alive, unknown = x.tool === 'unknown tool';
+  const oldest = Math.max(0, ...list.map((p) => p.secs || 0)), owner = list.find((p) => p.pid === x.owner);
+  const started = new Date(new Date(S.scannedAt).getTime() - (owner?.secs || oldest) * 1000);
+  const folder = owner?.cwd || list.find((p) => p.cwd)?.cwd, wt = list.find((p) => p.worktree)?.worktree;
+  const facts = [['Tool', x.tool], ['Status', closed ? (unknown ? 'Parent exited' : 'Closed') : 'Open'], ['Chat', ses.title || owner?.task], ['Started', `${started.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} (${ago(owner?.secs || oldest)} ago)`],
+    ['Folder', folder], ['Worktree', wt], ['Ports', (x.ports || []).map((p) => ':' + p).join(' ')], ['Memory', fmt(x.rss)], ['Processes', String(list.length)], ['Session', ses.id]].filter(([, v]) => v);
+  const why = !closed ? ['green', 'Open', `${x.tool} is still running this session. Stop a single process only if you know it isn't needed; close ${x.tool} itself from its own window.`]
+    : ['orange', unknown ? 'Leftover (unknown tool)' : 'Closed', x.note || ''];
+  const prow = (p) => `<li class="row" title="${esc(p.full || '')}"><span class="emo">${EMO[p.kind] || '⚙️'}</span><span class="main"><b>${esc(procLine({ ...p, cmd: p.full }).split(' · ')[0])}</b>
+    <small>${esc([...(p.ports || []).map((n) => ':' + n), fmt(p.rss), 'up ' + ago(p.secs)].join(' · '))}</small></span>
+    <span class="meta">${APP ? (p.ports || []).map((n) => `<button class="copy" data-port="${n}" title="Open http://localhost:${n}">:${n} ↗</button>`).join('') : ''}${p.pid === x.owner || (!closed && toolProc(p)) ? `<span class="tag" title="Close it from its own window">${esc(p.pid === x.owner ? x.tool : p.kind)}</span>` : copyBtn(p.action, 'Stop')}</span></li>`;
+  $('#inspect-body').innerHTML = `
+    <div class="ins-head"><span class="emo big">${closed ? '🧟' : '💬'}</span><div><h2 id="inspect-title">${esc(x.name)}</h2></div></div>
+    <div class="safety ${why[0]}"><b>${why[1]}</b><p>${esc(why[2])}</p></div>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <ul class="list ins-list">${list.map(prow).join('')}</ul>
+    <div class="ins-actions">${closed && x.action ? `<button class="btn yellow" data-clean-list="${esc(x.id)}">Stop all ${list.length} · free ${fmt(x.rss)}…</button>` : ''}${x.cmd ? `<button class="btn ghost" data-cmd="${esc(x.cmd)}">Copy command</button>` : ''}</div>`;
+  translate($('#inspect'));
+  $('#inspect').showModal();
+}
 function processesView(sub) {
   const ptabs = Object.keys(PF).filter((k) => procs.some(PF[k]));
   // Startup items and open ports get their own tabs, so they aren't buried under the process list
@@ -670,21 +763,21 @@ function processesView(sub) {
   const cur = tabs.find(([, sl]) => sl === sub) || tabs[0];
   const bar = `<nav class="seg page-tabs" aria-label="Running">${tabs.map(([k, sl, n]) => `<a class="seg-btn${k === cur[0] ? ' on' : ''}" href="#processes${k === 'All' ? '' : '/' + sl}"${k === cur[0] ? ' aria-current="page"' : ''}>${RUN_IC[k] ? `<span class="tab-ic">${RUN_IC[k]}</span>` : ''}${k} <span>${n}</span></a>`).join('')}</nav>`;
   const mem = procs.reduce((a, p) => a + p.rss, 0), m = S.memory;
-  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('green', procs.length, 'dev & AI processes')}${stat('pink', fmt(mem), 'memory they use')}${m ? stat(m.swapUsed / (m.swapTotal || 1) > 0.8 ? 'pink' : 'blue', `${fmt(m.swapUsed)}`, `swap used of ${fmt(m.swapTotal)} · ${m.freePct}% memory free`) : stat('blue', S.ports.length, 'ports listening')}${stat('cream', leftovers.reduce((t, l) => t + l.count, 0), 'leftover processes')}</div>`;
+  const stats = `<div class="grid g4" style="margin-bottom:20px">${stat('green', procs.length, 'dev & AI processes')}${stat('pink', fmt(mem), 'memory they use')}${m ? stat(m.swapUsed / (m.swapTotal || 1) > 0.8 ? 'pink' : 'blue', `${fmt(m.swapUsed)}`, `swap used of ${fmt(m.swapTotal)} · ${m.freePct}% memory free`) : stat('blue', S.ports.length, 'ports listening')}<a class="stat tile cream" href="#sessions" style="min-height:0" title="Stop them on AI Sessions"><b>${leftovers.reduce((t, l) => t + l.count, 0)}</b><small>leftover processes · AI Sessions →</small></a></div>`;
   if (cur[1] === 'startup') return bar + stats + card(`Starts with Your Mac <small>${S.startup.length}</small>`, S.startup.length ? startupList(S.startup.map((x) => row({ ...x, name: x.name }, { emo: x.scope === 'you' ? '👤' : '🖥️', check: false,
-    sub: x.program || x.label, right: `<span class="tag">${x.scope === 'you' ? 'Just you' : x.scope === 'all' ? 'All users' : 'System (admin)'}</span>${x.missing ? '<span class="tag red">App is gone</span>' : ''}${x.keepAlive ? '<span class="tag orange">Always on</span>' : ''}${x.scope === 'you' ? copyBtn(x.action, 'Stop') : x.managed ? '<span class="tag" title="Your company’s device-management, security or VPN software. Sweepy leaves it alone.">Managed by IT</span>' : x.action && APP ? `<button class="copy" data-startup="${esc(x.id)}">Remove…</button>` : '<span class="tag">Needs admin</span>'}` }))) : empty('🌙', 'Nothing starts with your Mac'), { icon: '🚀' });
+    sub: x.program || x.label, right: `<span class="tag">${x.scope === 'you' ? 'Just you' : x.scope === 'all' ? 'All users' : 'System (admin)'}</span>${x.missing ? '<span class="tag red">App is gone</span>' : ''}${x.remote ? '<span class="tag orange" title="Lets someone see or control this Mac from elsewhere">Remote access</span>' : ''}${x.keepAlive ? '<span class="tag orange">Always on</span>' : ''}${x.scope === 'you' ? copyBtn(x.action, 'Stop') : x.managed ? '<span class="tag" title="Your company’s device-management, security or VPN software. Sweepy leaves it alone.">Managed by IT</span>' : x.action && APP ? `<button class="copy" data-startup="${esc(x.id)}">Remove…</button>` : '<span class="tag">Needs admin</span>'}` }))) : empty('🌙', 'Nothing starts with your Mac'), { icon: '🚀' });
   if (cur[1] === 'ports') {
     const owners = [...new Map(S.ports.map((p) => [p.pid, p])).values()]; // one row per app, all its ports together
     const rows = owners.map((o) => { const mine = S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port);
       return row({ id: 'port-' + o.pid, name: `${mine.join(' ')} · ${o.name}` }, { emo: '🔌', check: false, sub: o.cmd || `PID ${o.pid}`,
-        right: o.action ? copyBtn(o.action, 'Stop') : '<span class="tag" title="Part of macOS (AirPlay, Handoff…). Sweepy leaves it alone.">macOS</span>' }); }).join('');
+        right: (S.ports.some((p) => p.pid === o.pid && p.network) ? '<span class="tag orange" title="Other devices on your network can reach it, not just this Mac">Open to network</span>' : '') + (o.action ? copyBtn(o.action, 'Stop') : '<span class="tag" title="Part of macOS (AirPlay, Handoff…). Sweepy leaves it alone.">macOS</span>') }); }).join('');
     return bar + stats + card(`Open Ports <small>${S.ports.length}</small>`, rows ? `<ul class="list">${rows}</ul>` : empty('🔒', 'No open ports'), { icon: '🔌' });
   }
   const shown = procs.filter(PF[cur[0]]);
-  const rows = shown.map((p) => row(p, { emo: EMO[p.kind] || '⚙️', sub: p.full, right: `<span class="tag purple">${esc(p.kind)}</span>${forgotten.includes(p) ? '<span class="tag red">Forgotten?</span>' : ''}${memTag(p.rss)}<span class="tag">⏱ ${ago(p.secs)}</span>${copyBtn(p.action, 'Stop')}` })).join('');
-  const lefts = leftovers.map((l) => row(l, { emo: '🧟', sub: `${l.note} ${l.path}`, right: `${memTag(l.rss)}` })).join('');
+  const rows = shown.map((p) => row(p, { emo: EMO[p.kind] || '⚙️', sub: (p.cwd ? p.cwd + ' · ' : '') + p.full, open: true, check: !toolProc(p),
+    right: `<span class="tag purple">${esc(p.kind)}</span>${chatOf(p) ? '<span class="tag green" title="This process runs a chat: open it to see everything the chat runs">AI session</span>' : ''}${sesTag(p)}${(p.ports || []).map((x) => `<span class="tag blue">:${x}</span>`).join('')}${forgotten.includes(p) ? FORGOT : ''}${memTag(p.rss)}<span class="tag">⏱ ${ago(p.secs)}</span>${toolProc(p) ? '' : copyBtn(p.action, 'Stop')}` })).join('');
   return `${bar}${stats}
-    <div class="grid">${lefts ? listCard(`Leftover Processes <small>${leftovers.length}</small>`, lefts, { icon: '🧟', act: 'Stop' }) : ''}${rows ? listCard(`${cur[0] === 'All' ? 'Processes' : cur[0]} <small>${shown.length}</small>`, rows, { icon: svg('processes'), act: 'Stop' }) : card('Processes', empty('😴', 'No dev tools running'), { icon: svg('processes') })}</div>`;
+    <div class="grid">${rows ? listCard(`${cur[0] === 'All' ? 'Processes' : cur[0]} <small>${shown.length}</small>`, rows, { icon: svg('processes'), act: 'Stop' }) : card('Processes', empty('😴', 'No dev tools running'), { icon: svg('processes') })}</div>`;
 }
 
 // Projects: same tabbed layout as Dev Space, one tab per kind of project folder
@@ -740,9 +833,9 @@ async function setShare(id, share) {
   render();
 }
 
-const TABS = [['home', 'Home', home], ['caches', 'Dev Space', cachesView, () => caches.length], ['mac', 'Mac Junk', macView, () => macJunk.length], ['system', 'System', systemView, () => systemItems.filter((x) => x.action).length], ['hidden', 'Hidden Space', hiddenView, () => hiddenSpace.length], ...AI_PAGES.map(([r, label, k]) => [r, label, () => { kSel = k; return aiView(); }, () => AI_ALL.filter((x) => ofKind(k)(x) && x.level !== 'ok').length]), ['apps', 'AI Apps', appsView, () => bothBilled().length], ['processes', 'Running', processesView, () => procs.length], ['privacy', 'Privacy', privacyView, () => PV.settings.filter((x) => x.kind !== 'info' && !x.off).length], ['projects', 'Projects', projectsView], ['settings', 'Settings', settingsView]];
+const TABS = [['home', 'Home', home], ['caches', 'Dev Space', cachesView, () => caches.length], ['mac', 'Mac Junk', macView, () => macJunk.length], ['system', 'System', systemView, () => systemItems.filter((x) => x.action).length], ['hidden', 'Hidden Space', hiddenView, () => hiddenSpace.length], ...AI_PAGES.map(([r, label, k]) => [r, label, () => { kSel = k; return aiView(); }, () => AI_ALL.filter((x) => ofKind(k)(x) && x.level !== 'ok').length]), ['apps', 'AI Apps', appsView, () => bothBilled().length], ['processes', 'Running', processesView, () => procs.length], ['sessions', 'AI Sessions', sessionsView, () => leftovers.length], ['privacy', 'Privacy', privacyView, () => PV.settings.filter((x) => x.kind !== 'info' && !x.off).length], ['projects', 'Projects', projectsView], ['settings', 'Settings', settingsView]];
 
-const SECTIONS = [['', ['home']] /* Home stands alone, no heading */, ['AI Tools', ['apps', ...AI_PAGES.map(([r]) => r)]], ['Clean Up', ['caches', 'hidden', 'mac', 'system', 'projects']], ['Monitor', ['processes', 'privacy']]];
+const SECTIONS = [['', ['home']] /* Home stands alone, no heading */, ['AI Tools', ['apps', ...AI_PAGES.map(([r]) => r)]], ['Clean Up', ['caches', 'hidden', 'mac', 'system', 'projects']], ['Monitor', ['processes', 'sessions', 'privacy']]];
 let current = '';
 let pendingQ = null;
 function render() {
@@ -759,7 +852,7 @@ function renderPage() {
   const [id, sub] = route.split('/');
   const tab = TABS.find((t) => t[0] === id) || TABS[0];
   if (pendingQ !== null) $('#q').value = pendingQ;
-  else if (current && current !== tab[0]) $('#q').value = ''; // a search left over from another page would hide everything
+  else if (itemId || (current && current !== tab[0])) $('#q').value = ''; // a search left over from another page would hide everything; opening a result starts fresh
   pendingQ = null;
   current = tab[0];
   $('#settings').classList.toggle('on', current === 'settings');
@@ -779,9 +872,80 @@ function renderPage() {
   document.documentElement.style.setProperty('--top-h', ($('.topbar')?.offsetHeight || 0) + 'px');
 }
 const toast = (msg) => { const el = $('#toast'); el.textContent = ow(t(msg) || msg); el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600); };
+// what each level means, in one line under the summary tiles (and in full on an item's detail sheet)
+const LEGEND = `<p class="legend"><span><span class="tag green">Safe</span> rebuilt or downloaded again when needed</span>
+  <span><span class="tag warn">Careful</span> may hold things you want: goes to the Trash, so you can put it back</span>
+  <span><span class="tag red">Permanent</span> deleted for good, not to the Trash</span></p>`;
+const LEVEL_TEXT = { safe: ['green', 'Safe', 'Rebuilt or downloaded again when it’s needed. Nothing you made is lost.'],
+  careful: ['orange', 'Careful', 'It may hold things you want to keep. Cleaning moves it to the Trash, so you can put it back until you empty the Trash.'],
+  permanent: ['red', 'Permanent', 'Cleaning deletes it for good: it does not go to the Trash. Only clean it if you are sure you don’t need it.'],
+  trim: ['green', 'Safe', 'Gives unused space back to your Mac. The amount shown is the most it could free; the real amount depends on what’s inside.'] };
+const levelOf = (x) => x.frees === 'unknown' ? 'trim' : perm(x) ? 'permanent' : x.level === 'caution' ? 'careful' : 'safe';
+const doesOf = (a) => !a ? 'Nothing automatic: copy the command and run it yourself.'
+  : ({ delete: 'Deletes it.', trash: 'Moves it to the Trash.', prune: `Deletes files older than ${a.days} days (keeps memory files).`,
+    admin: 'Cleans a system folder. macOS asks for your password.' }[a.kind]) || (a.bin ? `Runs ${[a.bin, ...(a.args || [])].join(' ')}` : 'Cleans it.');
+const realPath = (x) => x.action?.paths?.[0] || x.action?.dir || (S.home && x.path?.startsWith('~/') ? S.home + x.path.slice(1) : x.path?.startsWith('/') ? x.path : null);
+// detail sheet for anything on the cleanup pages: the full note, what the level means, what cleaning runs
+function openItem(id) {
+  const x = REG.get(id); if (!x) return;
+  if (x.isSession) return openSession(x);
+  if (x.group === 'Running') return chatOf(x) ? openSession(chatOf(x)) : openProc(x);
+  const [cls, label, text] = LEVEL_TEXT[levelOf(x)], p = realPath(x), inHome = p && S.home && p.startsWith(S.home + '/');
+  const facts = [['Size', x.bytes ? sz(x) : ''], ['Where', x.path], ['Last changed', x.lastUsed != null ? `${x.lastUsed} days ago` : ''], ['Group', x.group], ['Cleaning', doesOf(x.action)]]
+    .filter(([, v]) => v);
+  $('#inspect-body').innerHTML = `
+    <div class="ins-head"><span class="emo big">${EMO[x.group] || '📁'}</span><div><h2 id="inspect-title">${esc(x.name)}</h2></div></div>
+    ${x.note ? `<p class="ins-desc">${esc(x.note)}</p>` : ''}
+    <div class="safety ${cls}"><b>${label}</b><p>${text}</p></div>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${x.cmd ? `<pre class="mono ins-cmd">${esc(x.cmd)}</pre>` : ''}
+    <div class="ins-actions">
+      ${x.action ? `<button class="btn ${levelOf(x) === 'permanent' ? 'ghost danger' : 'yellow'}" data-clean-list="${esc(x.id)}">Clean${x.bytes && x.frees !== 'unknown' ? ' ' + fmt(x.bytes) : ''}…</button>` : ''}
+      ${p ? (APP ? (inHome ? `<button class="btn ghost" data-run="${esc(JSON.stringify({ kind: 'reveal', path: p }))}">Show in Finder</button>` : '') : `<button class="btn ghost" data-cmd="${esc('open -R ' + shq(p))}">Copy “show in Finder”</button>`) : ''}
+      ${x.cmd ? `<button class="btn ghost" data-cmd="${esc(x.cmd)}">Copy command</button>` : ''}
+    </div>`;
+  translate($('#inspect'));
+  $('#inspect').showModal();
+}
+// a running process: what it is, how much memory, how long, why it may be forgotten, and Stop
+function openProc(x) {
+  const ses = x.session, facts = [['Memory', fmt(x.rss)], ['Running for', ago(x.secs)], ['Kind', x.kind], ['Started by', ses && `${ses.tool}${ses.alive ? '' : ' (closed)'}${ses.via === 'folder' ? ' · same folder' : ses.via === 'remembered' ? ' · seen by an earlier scan' : ''}`], ['Chat', x.chat || ses?.title], ['Session', ses?.id], ['Folder', x.cwd], ['Worktree', x.worktree], ['Ports', (x.ports || []).map((p) => ':' + p).join(' ')], ['PID', String(x.pid)]].filter(([, v]) => v);
+  const why = x.leftover ? ['orange', 'Leftover', ses?.tool === 'unknown tool' ? 'Its parent process has exited, and no AI tool marker says which tool started it. Nothing is using it.' : `The ${ses?.tool} session that started it has ended, so nothing is using it. Stopping it frees its memory${x.ports ? ' and its port' : ''}.`]
+    : forgotten.includes(x) ? ['orange', 'Forgotten?', 'It has been running for over a day and isn’t part of an open chat or app. Stopping it frees its memory; start it again if you still need it.']
+    : ['green', 'In use', 'It belongs to something you have open. Stopping it may interrupt that.'];
+  $('#inspect-body').innerHTML = `
+    <div class="ins-head"><span class="emo big">${EMO[x.kind] || '⚙️'}</span><div><h2 id="inspect-title">${esc(x.name)}</h2></div></div>
+    <div class="safety ${why[0]}"><b>${why[1]}</b><p>${why[2]}</p></div>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <pre class="mono ins-cmd">${esc(x.full || '')}</pre>
+    <div class="ins-actions">${x.action && !toolProc(x) ? `<button class="btn yellow" data-clean-list="${esc(x.id)}">Stop…</button>` : ''}${x.cmd ? `<button class="btn ghost" data-cmd="${esc(x.cmd)}">Copy command</button>` : ''}</div>`;
+  translate($('#inspect'));
+  $('#inspect').showModal();
+}
+// where an item lives, for search results found on other pages
+const hrefOf = (x) => AI_BY_ID.has(x.id) ? 'item=' + x.id : x.group === 'Ports' ? 'processes/ports' : x.isSession ? 'sessions' : procs.includes(x) ? 'processes' : systemItems.includes(x) ? 'system'
+  : x.group === 'Docker' ? 'caches/docker' : whereIs(x);
+const pageBase = (h) => (h.startsWith('item=') ? pageOf(AI_BY_ID.get(h.slice(5)) || {}) : h.split('/')[0]);
 function filter() {
   const q = $('#q').value.trim().toLowerCase();
-  document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li').forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q)));
+  const detail = location.hash.startsWith('#item='); // one add-on's page: its facts aren't results, so search everything instead
+  const hit = (x) => !!x && [x.name, x.path, x.group, x.kind, x.folder, x.full, x.description, x.target].some((v) => String(v || '').toLowerCase().includes(q));
+  const els = detail ? [] : [...document.querySelectorAll('#view .row, #view .chip, #view .timeline li, #view .ilist li')].filter((el) => !el.closest('.q-res'));
+  const dataOf = (el) => { const id = el.querySelector('[data-id]')?.dataset.id || el.dataset.open || el.dataset.href?.replace(/^item=/, ''); return id && (REG.get(id) || AI_BY_ID.get(decodeURIComponent(id))); };
+  els.forEach((el) => el.classList.toggle('hide', !!q && !el.textContent.toLowerCase().includes(q) && !hit(dataOf(el)))); // a skill's description counts even when the row doesn't show it
+  $('#view .q-res')?.remove();
+  if (!q) return;
+  // search covers every page, not just this one: matches elsewhere link to where they live
+  const ports = [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, group: 'Ports', name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, path: o.cmd }));
+  const here = detail ? decodeURIComponent(location.hash.slice(6)) : null;
+  const seen = new Set(), hits = [...REG.values(), ...AI_ALL, ...ports].filter(hit)
+    .map((x) => ({ x, href: hrefOf(x) })).filter(({ x, href }) => (detail ? x.id !== here : pageBase(href) !== current) && !seen.has(x.id) && seen.add(x.id))
+    .sort((a, b) => known(b.x) - known(a.x)); // biggest space first; processes and add-ons after
+  const place = (h) => TABS.find((tb) => tb[0] === pageBase(h))?.[1] || '';
+  const html = hits.length ? card(`${detail ? t('Results') || 'Results' : t('Elsewhere in Sweepy') || 'Elsewhere in Sweepy'} <small>${hits.length}</small>`, `<ul class="list">${hits.slice(0, 8).map(({ x, href }) => row(x, { check: false, href,
+      sub: [place(href), x.group].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '), right: x.bytes ? `<span class="size">${sz(x)}</span>` : '' })).join('')}</ul>`, { cls: 'q-res', icon: svg('search', 16) })
+    : els.some((el) => !el.classList.contains('hide')) ? '' : `<section class="card q-res">${empty('🔍', `${t('Nothing matches') || 'Nothing matches'} “${esc($('#q').value.trim())}”`)}</section>`;
+  $('#view').insertAdjacentHTML('afterbegin', html);
 }
 
 // ---------- clean dialog ----------
@@ -791,13 +955,16 @@ function openClean(which) {
   let ids = Array.isArray(which) ? which : which === 'selected' ? [...sel] : which === 'safe' ? [] : [which];
   if (which === 'safe' || !ids.length) { plan = cleanables; planSel = new Set(cleanables.filter(smartSafe).map((c) => c.id)); }
   else { plan = ids.map((i) => REG.get(i)).filter(Boolean); planSel = new Set(plan.map((p) => p.id)); }
+  plan.sort((a, b) => !!a.runLast - !!b.runLast); // a VM trim gives back what Docker cleanups free, so it goes last
   renderPlan(); translate($('#clean'));
   $('#clean').showModal();
 }
 function renderPlan() {
   const by = {};
   plan.forEach((i) => (by[i.group || 'Other'] ||= []).push(i));
-  const sum = (l) => l.reduce((a, i) => a + (i.bytes || 0), 0);
+  const sum = (l) => l.reduce((a, i) => a + (i.frees === 'unknown' ? 0 : i.bytes || 0), 0); // a VM trim frees an unknown amount
+  // nothing ticked in a category: show what it holds, greyed, rather than "0 B"; the plan total counts only ticked items
+  const amt = (on) => sum(on) || !on.some((i) => i.frees === 'unknown') ? fmt(sum(on)) : 'up to ' + fmt(on.reduce((t, i) => t + i.bytes, 0));
   const chosen = plan.filter((i) => planSel.has(i.id)), tot = sum(chosen);
   $('#dlg-size').textContent = tot ? fmt(tot) : chosen.length ? `${chosen.length} items` : '';
   // categories Smart Clean picks from come first, then the ones that need a look; biggest first in each.
@@ -807,9 +974,9 @@ function renderPlan() {
     const n = l.filter((i) => planSel.has(i.id)).length;
     return `<li class="plan-g"><details><summary>
         <input type="checkbox" class="tick" data-pg="${esc(g)}" ${n === l.length ? 'checked' : ''} aria-label="Select all ${esc(g)}">
-        <span class="emo">${EMO[g] || '⚙️'}</span><span class="main"><b>${esc(g)}</b><small>${n} of ${l.length} selected${l.some((i) => i.level === 'caution') ? ' · some need a look' : ''}</small></span>
-        <span class="size">${fmt(sum(l))}</span><span class="chev">›</span></summary>
-      <ul>${l.map((i) => `<li><label><input type="checkbox" class="tick" data-pi="${esc(i.id)}" ${planSel.has(i.id) ? 'checked' : ''}> <span>${esc(i.name)}${i.level === 'caution' ? ' <span class="tag warn">Careful</span>' : ''}</span></label><b>${i.bytes ? fmt(i.bytes) : ''}</b></li>`).join('')}</ul></details></li>`;
+        <span class="emo">${EMO[g] || '⚙️'}</span><span class="main"><b>${esc(g)}</b><small>${n} of ${l.length} selected${l.some(perm) ? ' · some are permanent' : l.some((i) => i.level === 'caution') ? ' · some need a look' : ''}</small></span>
+        <span class="size">${n ? amt(l.filter((i) => planSel.has(i.id))) + (n < l.length ? `<small class="muted"> of ${amt(l)}</small>` : '') : `<span class="muted">${amt(l)}</span>`}</span><span class="chev">›</span></summary>
+      <ul>${l.map((i) => `<li><label><input type="checkbox" class="tick" data-pi="${esc(i.id)}" ${planSel.has(i.id) ? 'checked' : ''}> <span>${esc(i.name)} ${levelTag(i)}</span></label><b>${i.bytes ? sz(i) : ''}</b></li>`).join('')}</ul></details></li>`;
   }).join('') || '<li>Nothing to clean</li>';
   // keep the "some" state visible on category boxes
   $('#dlg-list').querySelectorAll('[data-pg]').forEach((cb) => { const l = by[cb.dataset.pg], n = l.filter((i) => planSel.has(i.id)).length; cb.indeterminate = n > 0 && n < l.length; });
@@ -821,8 +988,11 @@ function renderPlan() {
   $('#run-now').disabled = !chosen.length;
   $('#run-now').textContent = tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
-  $('#dlg-note').textContent = (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? 'Safe items are ticked for you. Open a category to see each item; ones marked Careful hold data you may want, so they go to the Trash instead of being deleted.'
-    : "Safe items are ticked for you. A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
+  const nPerm = chosen.filter(perm).length, trashed = chosen.filter((i) => i.action?.kind === 'trash').reduce((a, i) => a + known(i), 0);
+  $('#dlg-note').textContent = (nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
+    + (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? (plan === cleanables ? 'Safe items are ticked for you. ' : '') + 'Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
+    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
+  $('#dlg-note').classList.toggle('warn-note', !!nPerm);
 }
 $('#dlg-list').addEventListener('change', (e) => {
   const t = e.target;
@@ -853,29 +1023,38 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-href]');
   if (go && !e.target.closest('a,button,input')) { location.hash = go.dataset.href; return; }
+  const op = e.target.closest('[data-open]');
+  if (op && !e.target.closest('a,button,input,label')) return openItem(op.dataset.open);
   const pop = e.target.closest('[data-pop]');
   document.querySelectorAll('.pop-menu').forEach((m) => { if (!pop || m !== pop.nextElementSibling) { m.hidden = true; m.previousElementSibling.setAttribute('aria-expanded', 'false'); } });
   if (pop) { const m = pop.nextElementSibling; m.hidden = !m.hidden; pop.setAttribute('aria-expanded', String(!m.hidden)); return; }
   if (e.target.closest('[data-selall-page]')) {
-    const ticks = [...document.querySelectorAll('#view .tick[data-id]')], all = ticks.every((t) => t.checked);
+    const ticks = bulkTicks($('#view')), all = ticks.every((t) => t.checked);
     ticks.forEach((t) => { t.checked = !all; all ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); });
     return syncCards();
   }
   if (e.target.closest('[data-clean-page]')) return cleanIds([...new Set([...document.querySelectorAll('#view .tick[data-id]:checked')].map((t) => t.dataset.id))]);
   const sa = e.target.closest('[data-selall]');
   if (sa) {
-    const ticks = [...sa.closest('.card').querySelectorAll('.tick[data-id]')], all = ticks.every((t) => t.checked);
+    const ticks = [...sa.closest('.card').querySelectorAll('.tick[data-id]')], all = ticks.every((t) => t.checked); // one card = one deliberate group: all of it
     ticks.forEach((t) => { t.checked = !all; all ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); });
     return syncCards();
   }
   const cc = e.target.closest('[data-clean-card]');
   if (cc) return cleanIds([...cc.closest('.card').querySelectorAll('.tick[data-id]:checked')].map((t) => t.dataset.id));
   const cl = e.target.closest('[data-clean-list]');
-  if (cl) return cleanIds(cl.dataset.cleanList.split('|').filter(Boolean));
+  if (cl) { if ($('#inspect').open) $('#inspect').close(); return cleanIds(cl.dataset.cleanList.split('|').filter(Boolean)); } // from a detail sheet: the plan replaces it
+  const dis = e.target.closest('[data-dismiss-left]');
+  if (dis) { try { localStorage.setItem('sweepy-left-dismissed', dis.dataset.dismissLeft); } catch {} return void dis.closest('.alert')?.remove(); }
+  const portBtn = e.target.closest('[data-port]');
+  if (portBtn && APP) return void APP.invoke('open_port', { port: +portBtn.dataset.port }).catch(() => toast('Couldn’t open the browser'));
   const runBtn = e.target.closest('[data-run]');
   if (runBtn && APP) {
     runBtn.disabled = true; runBtn.textContent = '…';
-    APP.invoke('run_actions', { actions: [JSON.parse(runBtn.dataset.run)] }).then(([r]) => { runBtn.textContent = r.ok ? '✓ Done' : 'Failed'; toast(r.ok ? 'Done' : r.output || 'That didn’t work'); });
+    const acts = [].concat(JSON.parse(runBtn.dataset.run)), it = REG.get(runBtn.closest('[data-open]')?.dataset.open) || [...REG.values()].find((x) => JSON.stringify(x.action) === runBtn.dataset.run);
+    APP.invoke('run_actions', { actions: acts }).then((res) => { const ok = res.filter((r) => r.ok).length, mem = acts.reduce((t, a, k) => t + (a.kind === 'kill' && res[k]?.ok ? it?.procs?.[k]?.rss ?? (k ? 0 : it?.rss || 0) : 0), 0);
+      runBtn.textContent = ok === res.length ? '✓ Done' : ok ? `${ok} of ${res.length}` : 'Failed';
+      toast(ok ? (mem ? `Stopped · freed ${fmt(mem)} of memory` : res.find((r) => r.output)?.output || 'Done') : res[0]?.output || 'That didn’t work'); });
     return;
   }
   const suBtn = e.target.closest('[data-startup]');
@@ -910,7 +1089,7 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
   const ov = $('#progress'), bar = $('#pg-fill'), txt = $('#pg-text'), ttl = $('#pg-title');
   ov.hidden = false; ttl.textContent = 'Cleaning…'; document.body.classList.add('cleaning');
   document.querySelectorAll('[data-clean="safe"]').forEach((b) => { b.innerHTML = '<span class="busy-dot"></span> Cleaning…'; });
-  let freed = 0, trashed = 0, failed = [];
+  let freed = 0, trashed = 0, mem = 0, failed = [];
   const adminItems = items.filter((i) => i.action?.kind === 'admin');
   if (adminItems.length) { // one password prompt for all of them
     txt.textContent = 'Waiting for your Mac password…';
@@ -923,16 +1102,20 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
     bar.style.width = `${(n / items.length) * 100}%`;
     const res = it.action ? await APP.invoke('run_actions', { actions: [].concat(it.action) }) : [{ ok: false, output: 'Nothing Sweepy can run for this one.' }];
     const r = { ok: res.every((x) => x.ok), output: res.find((x) => !x.ok)?.output };
+    // stops free memory, not disk: a leftover group counts each process that stopped
+    [].concat(it.action || []).forEach((a, k) => { if (a.kind === 'kill' && res[k]?.ok) mem += it.procs?.[k]?.rss ?? (k ? 0 : it.rss || 0); });
     if (!r.ok) failed.push(it.name);
     else if (it.action?.kind === 'trash') trashed += it.bytes || 0; // still on disk until the Trash is emptied
     else if (it.frees !== 'unknown') freed += it.bytes || 0;
   }
   bar.style.width = '100%';
-  ttl.textContent = freed ? `Freed ${fmt(freed)} ✨` : 'Done ✨';
+  ttl.textContent = freed || mem ? `Freed ${[freed && fmt(freed), mem && fmt(mem) + ' of memory'].filter(Boolean).join(' and ')} ✨` : 'Done ✨';
   txt.textContent = (trashed ? `${fmt(trashed)} moved to the Trash: empty it to get that space back. ` : '')
     + (failed.length ? `${failed.length} couldn't be cleaned. ` : '') + 'Updating the numbers…';
   try { await APP.invoke('rescan'); } catch {}
-  setTimeout(() => location.reload(), trashed ? 3500 : 0);
+  // the reload picks up the new scan; the page stays hidden until it has drawn, and this card carries over, so nothing flickers
+  try { sessionStorage.setItem('sweepy-done', JSON.stringify({ t: ttl.textContent, x: txt.textContent.replace('Updating the numbers…', '').trim(), y: $('.content')?.scrollTop || 0, long: !!trashed })); } catch {}
+  location.reload();
 }
 // Clean these ids. Nothing is deleted before the person sees the plan (BRAND.md §10):
 // the plan's "Clean" button is the only caller of runClean.
@@ -944,7 +1127,7 @@ function cleanIds(ids) {
 function syncCards() {
   document.querySelectorAll('#view [data-clean-card]').forEach((btn) => {
     const c = btn.closest('.card'), ticks = [...c.querySelectorAll('.tick[data-id]')], on = ticks.filter((t) => t.checked);
-    const bytes = on.reduce((a, t) => a + (REG.get(t.dataset.id)?.bytes || 0), 0), act = btn.dataset.act;
+    const bytes = on.reduce((a, t) => a + known(REG.get(t.dataset.id)), 0), act = btn.dataset.act;
     btn.disabled = !on.length;
     btn.textContent = on.length ? `${act} ${on.length}${bytes ? ' · ' + fmt(bytes) : ''}` : `Select items to ${act.toLowerCase()}`;
     const sa = c.querySelector('[data-selall]');
@@ -953,10 +1136,11 @@ function syncCards() {
   const pb = $('#view [data-clean-page]');
   if (pb) {
     const ticks = [...document.querySelectorAll('#view .tick[data-id]')], on = ticks.filter((t) => t.checked);
-    const bytes = on.reduce((a, t) => a + (REG.get(t.dataset.id)?.bytes || 0), 0);
+    const bytes = on.reduce((a, t) => a + known(REG.get(t.dataset.id)), 0);
     pb.disabled = !on.length; pb.textContent = on.length ? `Clean ${on.length} · ${fmt(bytes)}` : 'Select items to clean';
     $('#view .sel-page').textContent = on.length;
-    $('#view [data-selall-page]').textContent = on.length === ticks.length ? 'Unselect all' : `Select all ${ticks.length}`;
+    const bulk = bulkTicks($('#view'));
+    $('#view [data-selall-page]').textContent = bulk.length && bulk.every((t) => t.checked) ? 'Unselect all' : `Select all ${bulk.length}`;
   }
 }
 $('#rescan').innerHTML = svg('refresh', 16);
@@ -967,6 +1151,9 @@ $('#rescan').addEventListener('click', async (e) => {
   catch (err) { $('#scanned').textContent = String(err).slice(0, 80); b.classList.remove('spin'); b.disabled = false; }
 });
 $('#q').addEventListener('input', filter);
+// ⌘K or ⌘F jumps to search from anywhere; Esc clears it
+document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#q').value) { e.preventDefault(); e.stopPropagation(); $('#q').value = ''; filter(); } });
 // ---------- Settings page: the gear in the top-right corner, or ⌘, ----------
 // the bundled CLI (one program, no Node needed); the app swaps in its real location
 let CLI = '/Applications/Sweepy.app/Contents/MacOS/sweepy-cli';
@@ -1064,8 +1251,8 @@ $('#view').addEventListener('click', async (e) => {
 });
 
 // "What are you looking for?" quick-jump menu
-const FIND = [['🐳', 'Docker containers', 'caches/docker', ''], ['🧪', 'Vitest caches', 'projects', 'vitest'], [ico('claude-color'), 'Claude Code cache', 'caches', 'claude'], [ico('huggingface-color'), 'AI models', 'caches', 'models'],
-  ['🔌', 'MCP', 'mcp', ''], ['🎯', 'Skills', 'skills', ''], ['🛡️', 'Safety warnings', 'skills', ''], ['📦', 'node_modules', 'projects', 'node_modules'], ['🗑️', 'Mac junk & big files', 'mac', ''], ['⚙️', 'Running dev tools', 'processes', '']];
+const FIND = [['🐳', 'Docker containers', 'caches/docker', ''], ['🧪', 'Vitest caches', 'projects/testing', ''], [ico('claude-color'), 'Claude Code cache', 'caches/claude', ''], [ico('huggingface-color'), 'AI models', 'caches/models', ''],
+  ['🔌', 'MCP', 'mcp', ''], ['🎯', 'Skills', 'skills', ''], ['🛡️', 'Safety warnings', 'skills', ''], ['📦', 'node_modules', 'projects/node-modules', ''], ['🗑️', 'Mac junk & big files', 'mac', ''], ['⚙️', 'Running dev tools', 'processes', '']];
 const findBtn = $('#find'), findMenu = $('#find-menu');
 findMenu.innerHTML = FIND.map(([e, label, h, q], i) => `<button type="button" role="menuitem" data-find="${i}"><span>${e}</span>${label}</button>`).join('');
 const setFind = (open) => { findMenu.hidden = !open; findBtn.setAttribute('aria-expanded', String(open)); if (open) findMenu.querySelector('button').focus(); };
@@ -1081,7 +1268,8 @@ findMenu.addEventListener('click', (e) => {
   if ((location.hash.slice(1) || 'home') === h) render(); else location.hash = h;
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !findMenu.hidden) { setFind(false); findBtn.focus(); }
-  if (e.key === 'Enter' && e.target.dataset?.href) location.hash = e.target.dataset.href; });
+  if (e.key === 'Enter' && e.target.dataset?.href) location.hash = e.target.dataset.href;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.open) { e.preventDefault(); openItem(e.target.dataset.open); } });
 document.addEventListener('click', (e) => { if (!findMenu.hidden && !e.target.closest('.search')) setFind(false); });
 
 // Brandmark: Sweepy "Mochi", one flat character used everywhere (see BRAND.md). 200-unit grid.
@@ -1117,3 +1305,22 @@ const hr = new Date().getHours();
 $('#scanned').textContent = 'Scanned ' + new Date(S.scannedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const todo = cleanables.filter((c) => c.bytes > 100e6).length + forgotten.length;
 render();
+document.documentElement.classList.add('ready');
+window.__TAURI__?.window?.getCurrentWindow().show().catch(() => {}); // the window starts hidden until the page has drawn
+// just reloaded after a clean: same scroll, and the result card stays up a few seconds while Mochi celebrates
+try {
+  const d = JSON.parse(sessionStorage.getItem('sweepy-done') || 'null');
+  if (d) {
+    sessionStorage.removeItem('sweepy-done');
+    if ($('.content')) $('.content').scrollTop = d.y;
+    const ov = $('#progress');
+    $('#pg-title').textContent = d.t; $('#pg-text').textContent = d.x || 'The numbers are up to date.'; $('#pg-fill').style.width = '100%';
+    ov.classList.add('done'); ov.hidden = false;
+    setTimeout(() => { ov.hidden = true; ov.classList.remove('done'); }, d.long ? 7000 : 4000);
+  }
+} catch {}
+// a click on the dimmed area outside a popup closes it (same as Escape or ✕; the clean plan just cancels)
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('mousedown', (e) => {
+  const r = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+}));

@@ -11,12 +11,18 @@ window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s :
   .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, BOOT_WIN ? 'File Explorer' : 'Files').replace(/Keychain/g, BOOT_WIN ? 'Credential Manager' : 'keyring')
   .replace(/\bthe Trash\b/g, BOOT_WIN ? 'the Recycle Bin' : 'the Trash').replace(/\bTrash\b/g, BOOT_WIN ? 'Recycle Bin' : 'Trash')
   .replace(/macOS/g, BOOT_WIN ? 'Windows' : 'Linux').replace(/\bMac\b/g, BOOT_WIN ? 'PC' : 'Linux');
+// theme now, not when app.js runs: the page stays hidden until the app has drawn (html.ready), but the background shows
+try { const th = localStorage.getItem('sweepy-theme'); document.documentElement.dataset.theme = !th || th === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch {}
+// .ready shows the page; the Mac window itself starts hidden and is shown here, after the theme is set, so it never flashes white
+const bootReady = () => { document.documentElement.classList.add('ready'); window.__TAURI__?.window?.getCurrentWindow().show().catch(() => {}); };
 (async () => {
   const t = window.__TAURI__;
-  if (!t) { document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in ../sweepy-website.'; return; }
+  if (!t) { bootReady(); document.body.textContent = 'This is the Sweepy Mac app UI. Open it with `npm run app`, or see the website in the sweepy-website folder next to this repo.'; return; }
   let j = null;
   try { j = await t.core.invoke('load_scan'); } catch (e) { console.warn(e); }
-  try { if (j && JSON.parse(j).v !== 15) j = null; } catch { j = null; } // older scans have older actions: scan again
+  let scan = null; // parsed once: the scan is a few MB, and the page stays hidden until it has drawn
+  try { scan = j && JSON.parse(j); if (scan && scan.v !== 17) scan = null; } catch { scan = null; } // older scans have older actions: scan again (keep in step with SCAN_VERSION in scan.mjs)
+  if (!scan) j = null;
   if (!j) {
     const o = document.getElementById('first-scan');
     // theme and language before app.js loads, so the first screen already looks right
@@ -33,7 +39,7 @@ window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s :
       document.getElementById('fs-fda').hidden = BOOT_LINUX || BOOT_WIN; // Full Disk Access is a Mac thing
       document.getElementById('fs-fda').addEventListener('click', () => t.core.invoke('open_full_disk_access').catch(() => {}));
     } else { o.querySelector('h2').textContent = tr('Scanning your Mac…'); }
-    o.hidden = false;
+    bootReady(); o.hidden = false;
     try { await t.core.invoke('rescan'); j = await t.core.invoke('load_scan'); }
     catch (e) { o.classList.remove('welcome'); document.getElementById('fs-welcome').hidden = true; o.querySelector('p').textContent = String(e); return; }
     try { localStorage.setItem('sweepy-welcomed', '1'); } catch {}
@@ -43,6 +49,6 @@ window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s :
     }
     o.hidden = true;
   }
-  window.SCAN = JSON.parse(j);
-  const s = document.createElement('script'); s.src = '/app.js'; document.body.append(s);
+  window.SCAN = scan || JSON.parse(j);
+  const s = document.createElement('script'); s.src = '/app.js'; s.onload = s.onerror = bootReady; document.body.append(s); // shown even if app.js throws
 })();

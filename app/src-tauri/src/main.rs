@@ -8,7 +8,14 @@ mod privacy;
 use actions::Action;
 use serde::Serialize;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
+
+/// Run blocking work (files, child processes, the Keychain) on a background thread, so neither the window's
+/// main thread nor the async runtime's few worker threads wait on it.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tauri::async_runtime::spawn_blocking(f).await.expect("background task panicked")
+}
 
 #[derive(Serialize)]
 struct Ran {
@@ -25,25 +32,29 @@ fn scan_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 
 /// The newest scan saved by `rescan`, if there is one.
 #[tauri::command]
-fn load_scan(app: tauri::AppHandle) -> Option<String> {
-    std::fs::read_to_string(scan_file(&app).ok()?).ok()
+async fn load_scan(app: tauri::AppHandle) -> Option<String> {
+    blocking(move || read_scan(&app)).await
+}
+fn read_scan(app: &tauri::AppHandle) -> Option<String> {
+    std::fs::read_to_string(scan_file(app).ok()?).ok()
 }
 
 /// Scan the Mac again with the bundled scanner. It gets the login shell's PATH so it can find docker, brew, git….
 #[tauri::command]
 async fn rescan(app: tauri::AppHandle) -> Result<(), String> {
-    // one scan at a time (a second click while scanning just waits for nothing)
-    static SCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if SCANNING.swap(true, std::sync::atomic::Ordering::SeqCst) { return Err("A scan is already running.".into()); }
-    struct Done; impl Drop for Done { fn drop(&mut self) { SCANNING.store(false, std::sync::atomic::Ordering::SeqCst); } }
-    let _done = Done;
-    let out = scan_file(&app)?;
-    let res = Command::new(sweepy_cli()?).args(["__scan", "--json"]).arg(&out).env("PATH", login_path()).output().map_err(|e| e.to_string())?;
-    if res.status.success() {
-        Ok(())
-    } else {
-        Err(format!("The scan didn't finish. {}", String::from_utf8_lossy(&res.stderr).trim()))
-    }
+    blocking(move || {
+        // one scan at a time. A second request (say, the refresh after a clean while another scan runs) waits, then
+        // scans again: the running scan started before the clean, so its numbers would be stale.
+        static SCAN: Mutex<()> = Mutex::new(());
+        let _one = SCAN.lock().unwrap_or_else(|e| e.into_inner());
+        let out = scan_file(&app)?;
+        let res = Command::new(sweepy_cli()?).args(["__scan", "--json"]).arg(&out).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
+        if res.status.success() {
+            Ok(())
+        } else {
+            Err(format!("The scan didn't finish. {}", String::from_utf8_lossy(&res.stderr).trim()))
+        }
+    }).await
 }
 
 /// The scanner + CLI, compiled into one program that ships next to the app (Sweepy.app/Contents/MacOS, /usr/bin on Linux; no Node.js needed).
@@ -55,7 +66,8 @@ fn sweepy_cli() -> Result<std::path::PathBuf, String> {
 
 /// Where the bundled `sweepy` CLI / MCP server lives, for the commands Settings shows.
 #[tauri::command]
-fn cli_path() -> Result<String, String> {
+async fn cli_path() -> Result<String, String> { cli_path_now() }
+fn cli_path_now() -> Result<String, String> {
     sweepy_cli().map(|p| p.to_string_lossy().into_owned())
 }
 
@@ -63,30 +75,31 @@ fn cli_path() -> Result<String, String> {
 /// Fixed command lines; the only argument is the bundled script's path.
 #[tauri::command]
 async fn agent_add(tool: String) -> Result<(), String> {
-    let cli = cli_path()?;
-    let script = match tool.as_str() {
-        "claude" => "claude mcp remove --scope user sweepy >/dev/null 2>&1; claude mcp add --scope user sweepy -- \"$0\" mcp",
-        "codex" => "codex mcp remove sweepy >/dev/null 2>&1; codex mcp add sweepy -- \"$0\" mcp",
-        _ => return Err("Unknown app".into()),
-    };
-    let res = if cfg!(windows) { // no login shell to go through: run the tool directly
-        let bin = if tool == "claude" { "claude" } else { "codex" };
-        let exe = which_tool(bin).ok_or(format!("{bin} isn't installed"))?;
-        let _ = Command::new(&exe).args(if tool == "claude" { vec!["mcp", "remove", "--scope", "user", "sweepy"] } else { vec!["mcp", "remove", "sweepy"] }).output();
-        Command::new(&exe).args(if tool == "claude" { vec!["mcp", "add", "--scope", "user", "sweepy", "--", &cli, "mcp"] } else { vec!["mcp", "add", "sweepy", "--", &cli, "mcp"] }).output()
-    } else { Command::new(shell()).args(["-lc", script, &cli]).output() };
-    let res = res.map_err(|e| e.to_string())?;
-    if res.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&res.stderr).trim().to_string()) }
+    blocking(move || {
+        let cli = cli_path_now()?;
+        let (remove, add): (Vec<&str>, Vec<&str>) = match tool.as_str() {
+            "claude" => (vec!["mcp", "remove", "--scope", "user", "sweepy"], vec!["mcp", "add", "--scope", "user", "sweepy", "--", &cli, "mcp"]),
+            "codex" => (vec!["mcp", "remove", "sweepy"], vec!["mcp", "add", "sweepy", "--", &cli, "mcp"]),
+            _ => return Err("Unknown app".into()),
+        };
+        let _ = user_tool(&tool)?.args(&remove).output(); // not added yet is fine
+        let res = user_tool(&tool)?.args(&add).output().map_err(|e| e.to_string())?;
+        if res.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&res.stderr).trim().to_string()) }
+    }).await
+}
+
+/// `claude` or `codex` from the person's login PATH, with their login environment (keys, node, …),
+/// started directly: no login shell per call, which can take a second or two with a big profile.
+fn user_tool(bin: &str) -> Result<Command, String> {
+    let exe = actions::which(bin, login_path()).ok_or_else(|| format!("{bin} isn't installed"))?;
+    let mut c = Command::new(exe);
+    c.envs(login_env().iter().map(|(k, v)| (k, v)));
+    Ok(c)
 }
 
 /// Your home folder: $HOME, or %USERPROFILE% on Windows.
 fn home_dir() -> String {
     std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default()
-}
-
-/// Windows: claude/codex as installed (claude.exe, or npm's claude.cmd shim), found on PATH.
-fn which_tool(bin: &str) -> Option<std::path::PathBuf> {
-    std::env::var("PATH").ok()?.split(';').flat_map(|d| [".exe", ".cmd"].map(|e| std::path::Path::new(d).join(format!("{bin}{e}")))).find(|p| p.is_file())
 }
 
 /// The person's login shell: zsh on a Mac, whatever $SHELL says on Linux (often bash).
@@ -109,30 +122,53 @@ fn app_scan_path(home: &str) -> String {
     }
 }
 
-/// PATH of the person's login shell, read once (Homebrew, npm, docker live there; GUI apps get a bare PATH).
-fn login_path() -> &'static str {
-    static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    P.get_or_init(|| {
-        if cfg!(windows) { return std::env::var("PATH").unwrap_or_default() } // Windows apps already get the full PATH
-        Command::new(shell()).args(["-lc", "printf %s \"$PATH\""]).output().ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|p| !p.is_empty())
-            .unwrap_or_else(|| "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into())
+/// The login shell's environment, read once (Homebrew, npm, docker live on its PATH; GUI apps get a bare one;
+/// API keys people export in their profile live there too).
+fn login_env() -> &'static [(String, String)] {
+    static E: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    E.get_or_init(|| {
+        if cfg!(windows) { return std::env::vars().filter(|(k, _)| !k.is_empty()).collect() } // Windows apps already get the full environment
+        let mut env: Vec<(String, String)> = Command::new(shell()).args(["-lc", "env -0"]).output().ok()
+            .map(|o| o.stdout.split(|&b| b == 0).filter_map(|kv| String::from_utf8_lossy(kv).split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
+            .unwrap_or_default();
+        env.retain(|(k, _)| !k.is_empty() && k != "_" && k != "PWD" && k != "SHLVL" && k != "OLDPWD");
+        if !env.iter().any(|(k, v)| k == "PATH" && !v.is_empty()) {
+            env.retain(|(k, _)| k != "PATH");
+            env.push(("PATH".into(), "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into()));
+        }
+        env
     })
+}
+fn login_path() -> &'static str {
+    login_env().iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| v.as_str()).unwrap_or("/usr/bin:/bin")
 }
 
 /// Run the clean actions the person confirmed. Each must be one the last scan offered
 /// (Reveal only shows a file in Finder, so it just has to be inside the home folder).
 #[tauri::command]
 async fn run_actions(app: tauri::AppHandle, actions: Vec<Action>) -> Vec<Ran> {
-    let scan = load_scan(app).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
-    run_batch(&scan, actions)
+    blocking(move || run_batch(&offered_now(&app), actions)).await
+}
+
+/// What the saved scan offers, worked out once per scan file: the page calls run_actions once per item while it
+/// shows progress, and parsing a 2 MB scan each time made the bar stall between items.
+fn offered_now(app: &tauri::AppHandle) -> Arc<Vec<Action>> {
+    static CACHE: Mutex<Option<(std::time::SystemTime, Arc<Vec<Action>>)>> = Mutex::new(None);
+    let changed = scan_file(app).ok().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let (Some(t), Some((at, list))) = (changed, cache.as_ref()) {
+        if *at == t { return list.clone(); }
+    }
+    let scan = read_scan(app).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
+    let list = Arc::new(actions::offered(&scan));
+    if let Some(t) = changed { *cache = Some((t, list.clone())); }
+    list
 }
 
 /// The one place cleaning happens, for the app and for `sweepy clean` in Terminal:
-/// only actions the given scan offered, system jobs batched into one password prompt.
-fn run_batch(scan: &serde_json::Value, actions: Vec<Action>) -> Vec<Ran> {
+/// only actions the scan offered, system jobs batched into one password prompt.
+fn run_batch(offered: &[Action], actions: Vec<Action>) -> Vec<Ran> {
     let home = std::path::PathBuf::from(home_dir());
-    let offered = actions::offered(scan);
     let allowed = |a: &Action| matches!(a, Action::Reveal { .. }) || offered.contains(a);
     // all system jobs in this batch share one password prompt
     let admin: Vec<usize> = (0..actions.len()).filter(|&k| matches!(actions[k], Action::Admin { .. }) && allowed(&actions[k])).collect();
@@ -163,25 +199,21 @@ fn run_batch(scan: &serde_json::Value, actions: Vec<Action>) -> Vec<Ran> {
 /// Read-only: the add-on being checked is untrusted text and may try to make the agent run things.
 #[tauri::command]
 async fn ai_review(tool: String, dir: Option<String>, prompt: String) -> Result<String, String> {
-    let home = home_dir();
-    let dir = dir.map(|d| d.replacen('~', &home, 1)).unwrap_or_else(|| home.clone());
-    let script = match tool.as_str() {
-        "claude" => "cd \"$1\" 2>/dev/null; claude -p \"$0\" --permission-mode plan --disallowedTools Bash,Edit,Write,NotebookEdit,WebFetch",
-        "codex" => "cd \"$1\" 2>/dev/null; codex exec --skip-git-repo-check --sandbox read-only \"$0\"",
-        _ => return Err("Unknown AI tool".into()),
-    };
-    let out = if cfg!(windows) {
-        let bin = if tool == "claude" { "claude" } else { "codex" };
-        let exe = which_tool(bin).ok_or(format!("{bin} isn't installed"))?;
-        let args: Vec<&str> = if tool == "claude" { vec!["-p", &prompt, "--permission-mode", "plan", "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch"] } else { vec!["exec", "--skip-git-repo-check", "--sandbox", "read-only", &prompt] };
-        Command::new(exe).args(args).current_dir(&dir).output()
-    } else { Command::new(shell()).args(["-lc", script, &prompt, &dir]).output() };
-    let out = out.map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else {
-        Err(format!("{} couldn't run the check: {}", tool, String::from_utf8_lossy(&out.stderr).chars().take(300).collect::<String>()))
-    }
+    blocking(move || {
+        let home = home_dir();
+        let dir = dir.map(|d| d.replacen('~', &home, 1)).filter(|d| std::path::Path::new(d).is_dir()).unwrap_or_else(|| home.clone());
+        let args: Vec<&str> = match tool.as_str() {
+            "claude" => vec!["-p", &prompt, "--permission-mode", "plan", "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch"],
+            "codex" => vec!["exec", "--skip-git-repo-check", "--sandbox", "read-only", &prompt],
+            _ => return Err("Unknown AI tool".into()),
+        };
+        let out = user_tool(&tool)?.args(&args).current_dir(&dir).output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(format!("{} couldn't run the check: {}", tool, String::from_utf8_lossy(&out.stderr).chars().take(300).collect::<String>()))
+        }
+    }).await
 }
 
 /// Files Sweepy may open: Markdown and JSON inside AI tool folders in your home folder.
@@ -205,35 +237,40 @@ fn ai_file(path: &str, write: bool) -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-fn read_text(path: String) -> Result<String, String> {
-    std::fs::read_to_string(ai_file(&path, false)?).map_err(|e| e.to_string())
+async fn read_text(path: String) -> Result<String, String> {
+    blocking(move || std::fs::read_to_string(ai_file(&path, false)?).map_err(|e| e.to_string())).await
 }
 
 /// Save an edited SKILL.md (or agent/command .md). Keeps the previous version as <file>.bak.
 #[tauri::command]
-fn write_text(path: String, content: String) -> Result<(), String> {
-    let p = ai_file(&path, true)?;
-    if p.exists() { std::fs::copy(&p, format!("{}.bak", p.display())).map_err(|e| e.to_string())?; }
-    std::fs::write(&p, content).map_err(|e| e.to_string())
+async fn write_text(path: String, content: String) -> Result<(), String> {
+    blocking(move || {
+        let p = ai_file(&path, true)?;
+        if p.exists() { std::fs::copy(&p, format!("{}.bak", p.display())).map_err(|e| e.to_string())?; }
+        std::fs::write(&p, content).map_err(|e| e.to_string())
+    }).await
 }
 
 /// Privacy page switch: sharing on or off for one tool. Which file and key come from the last scan.
 #[tauri::command]
-fn set_privacy_switch(app: tauri::AppHandle, id: String, share: bool) -> Result<(), String> {
-    let home = std::path::PathBuf::from(home_dir());
-    let scan = load_scan(app).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
-    privacy::set(&scan, &id, share, &home)
+async fn set_privacy_switch(app: tauri::AppHandle, id: String, share: bool) -> Result<(), String> {
+    blocking(move || {
+        let home = std::path::PathBuf::from(home_dir());
+        let scan = read_scan(&app).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
+        privacy::set(&scan, &id, share, &home)
+    }).await
 }
 
 /// "Your own API key" scans: the key goes into the Keychain and never comes back to the page.
+/// The Keychain can wait on a system prompt, so these run off the main thread too.
 #[tauri::command]
-fn ai_key_save(provider: String, key: String) -> Result<(), String> { aikey::save(&provider, &key) }
+async fn ai_key_save(provider: String, key: String) -> Result<(), String> { blocking(move || aikey::save(&provider, &key)).await }
 #[tauri::command]
-fn ai_key_clear(provider: String) -> Result<(), String> { aikey::clear(&provider) }
+async fn ai_key_clear(provider: String) -> Result<(), String> { blocking(move || aikey::clear(&provider)).await }
 #[tauri::command]
-fn ai_key_status(provider: String) -> bool { aikey::has(&provider) }
+async fn ai_key_status(provider: String) -> bool { blocking(move || aikey::has(&provider)).await }
 #[tauri::command]
-async fn ai_key_review(provider: String, model: String, prompt: String) -> Result<String, String> { aikey::review(&provider, &model, &prompt) }
+async fn ai_key_review(provider: String, model: String, prompt: String) -> Result<String, String> { blocking(move || aikey::review(&provider, &model, &prompt)).await }
 
 /// Updates: is a newer, signed Sweepy on sweepy.sh? (None when up to date or offline; never throws at the page)
 #[tauri::command]
@@ -258,11 +295,20 @@ fn open_full_disk_access() -> Result<(), String> {
     Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").status().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// AI Sessions sheet: open a server a session runs (http://localhost:<port>) in the default browser. Only a port number comes in.
+#[tauri::command]
+fn open_port(port: u16) -> Result<(), String> {
+    let opener = if cfg!(target_os = "linux") { "/usr/bin/xdg-open" } else { "/usr/bin/open" };
+    Command::new(opener).arg(format!("http://localhost:{port}")).status().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Privacy page "Check again": who AI apps talk to right now and every sharing switch (`sweepy-cli __scan --privacy`).
 #[tauri::command]
 async fn connections() -> Result<String, String> {
-    let res = Command::new(sweepy_cli()?).args(["__scan", "--privacy"]).env("PATH", login_path()).output().map_err(|e| e.to_string())?;
-    if res.status.success() { Ok(String::from_utf8_lossy(&res.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&res.stderr).chars().take(300).collect()) }
+    blocking(|| {
+        let res = Command::new(sweepy_cli()?).args(["__scan", "--privacy"]).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
+        if res.status.success() { Ok(String::from_utf8_lossy(&res.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&res.stderr).chars().take(300).collect()) }
+    }).await
 }
 
 /// `sweepy clean` in Terminal runs the app binary as `Sweepy --run-actions` with the chosen actions on stdin,
@@ -278,7 +324,7 @@ fn run_actions_headless() -> ! {
     let home = home_dir();
     let scan = std::fs::read_to_string(app_scan_path(&home))
         .ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
-    println!("{}", serde_json::to_string(&run_batch(&scan, actions)).unwrap_or_else(|_| "[]".into()));
+    println!("{}", serde_json::to_string(&run_batch(&actions::offered(&scan), actions)).unwrap_or_else(|_| "[]".into()));
     std::process::exit(0)
 }
 
@@ -315,7 +361,15 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, open_full_disk_access, connections, cli_path, agent_add, update_check, update_install])
+        // the window starts hidden (tauri.conf.json) and the page shows it once it has its theme and has drawn
+        // (boot.js / app.js), so it never flashes white. If the page never gets that far, show it anyway.
+        .setup(|app| {
+            if let Some(w) = app.get_webview_window("main") {
+                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(2)); let _ = w.show(); });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install])
         .run(tauri::generate_context!())
         .expect("error while running Sweepy");
 }
