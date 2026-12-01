@@ -1153,6 +1153,8 @@ $('#rescan').addEventListener('click', async (e) => {
 $('#q').addEventListener('input', filter);
 // ⌘K or ⌘F jumps to search from anywhere; Esc clears it
 document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
+// Windows and Linux: the same shortcuts use Ctrl, so say so
+if (document.documentElement.classList.contains('linux')) { $('.q-kbd').textContent = 'Ctrl K'; $('#q').setAttribute('aria-keyshortcuts', 'Control+K'); $('#settings').title = 'Settings (Ctrl+,)'; }
 $('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#q').value) { e.preventDefault(); e.stopPropagation(); $('#q').value = ''; filter(); } });
 // ---------- Settings page: the gear in the top-right corner, or ⌘, ----------
 // the bundled CLI (one program, no Node needed); the app swaps in its real location

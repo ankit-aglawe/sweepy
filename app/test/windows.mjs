@@ -13,8 +13,9 @@ const fwd = (p) => String(p || '').replace(/\\/g, '/'); // real Windows writes \
 // ---------- Windows: AppData paths, the find/du stand-ins, Startup folder items ----------
 const wx = fs.mkdtempSync(path.join(os.tmpdir(), 'sweepy-win-home-'));
 const wput = (f, t = 'x'.repeat(2048)) => { fs.mkdirSync(path.dirname(path.join(wx, f)), { recursive: true }); fs.writeFileSync(path.join(wx, f), t); };
-wput('AppData/Roaming/Cursor/Cache/data');
+for (let i = 0; i < 40; i++) wput(`AppData/Roaming/Cursor/Cache/d${i % 4}/data${i}`); // many files measured at once: every byte counted
 wput('AppData/Local/npm-cache/_cacache/blob');
+for (const f of ['AppData/Local/Programs/Ollama/ollama.exe', 'AppData/Local/JetBrains/Toolbox/apps/idea.exe']) { wput(f); fs.truncateSync(path.join(wx, f), 80e6); } // installed apps, big (sparse)
 wput('AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/Old Tool.lnk');
 wput('Desktop/web/node_modules/left-pad/index.js');
 wput('Desktop/notes/target/report.txt'); // not a Rust project: never offered
@@ -27,13 +28,14 @@ const out4 = path.join(os.tmpdir(), 'sweepy-detect-win.json');
 execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out4], { env: { ...process.env, SWEEPY_OS: 'win32', SWEEPY_HOME: wx }, stdio: 'pipe' });
 const S4 = JSON.parse(fs.readFileSync(out4, 'utf8')), ok4 = [];
 const check4 = (label, fn) => { fn(); ok4.push(label); };
-check4('Cursor cache in AppData', () => { const c = S4.caches.find((c) => c.id === 'cache-cursor-cache'); assert.equal(fwd(c?.path), '~/AppData/Roaming/Cursor/Cache'); assert.ok(c.bytes >= 2048, 'measured without du'); });
+check4('Cursor cache in AppData', () => { const c = S4.caches.find((c) => c.id === 'cache-cursor-cache'); assert.equal(fwd(c?.path), '~/AppData/Roaming/Cursor/Cache'); assert.equal(c.bytes, 40 * 2048, 'measured without du, no file lost'); });
 check4('npm cache in AppData/Local', () => assert.equal(fwd(S4.caches.find((c) => c.id === 'cache-npm')?.path), '~/AppData/Local/npm-cache/_cacache'));
 check4('Startup folder item, turned off like Task Manager', () => { const s = S4.startup.find((x) => x.name === 'Old Tool'); assert.ok(s && s.action.kind === 'startup' && /StartupApproved\\StartupFolder" \/v "Old Tool.lnk"/.test(s.cmd), s?.cmd); });
 check4('projects found without find(1)', () => assert.ok(S4.projects.some((p) => p.name === 'web · node_modules')));
 check4('target/ only in Rust projects', () => { assert.ok(S4.projects.some((p) => p.name === 'rusty · target')); assert.ok(!S4.projects.some((p) => p.project === 'notes')); });
 check4('old chats pruned, memory kept', () => assert.equal(S4.caches.find((x) => x.id === 'cache-claude-old')?.action.kind, 'prune'));
 check4('worktree found and removed with git', () => { const w = S4.hidden.find((h) => h.group === 'Agent Worktrees'); assert.ok(w && w.action.kind === 'tool' && w.action.args.includes('remove'), JSON.stringify(w)); });
+check4('installed apps in AppData/Local never offered as caches', () => assert.ok(![...S4.caches, ...S4.mac].some((x) => /AppData\/Local\/(Programs|JetBrains)/.test(fwd(x.path || ''))), JSON.stringify(S4.mac.map((x) => x.path))));
 check4('marked as Windows', () => assert.equal(S4.os, 'windows'));
 fs.rmSync(wx, { recursive: true, force: true });
 console.log(`ok: Windows (${ok4.length}: ${ok4.join(', ')})`);

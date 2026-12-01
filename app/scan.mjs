@@ -18,9 +18,10 @@ const SH = process.env.SHELL || '/bin/sh'; // the person's login shell (zsh on a
 const XDG = [[/^Library\/Application Support\//, '.config/'], [/^Library\/Caches\/Yarn$/, '.cache/yarn'], [/^Library\/Caches\b/, '.cache'], [/^Library\/Preferences\//, '.config/'],
   [/^Library\/pnpm\//, '.local/share/pnpm/'], [/^\.Trash$/, '.local/share/Trash/files'], [/^Movies$/, 'Videos'], [/^Library\/Containers\/com\.docker\.docker\/Data\/vms\//, '.docker/desktop/vms/']];
 const APPDATA = [[/^Library\/Application Support\//, 'AppData/Roaming/'], [/^Library\/Caches\/ms-playwright$/, 'AppData/Local/ms-playwright'], [/^Library\/Caches\/pip$/, 'AppData/Local/pip/Cache'],
-  [/^Library\/Caches\/Yarn$/, 'AppData/Local/Yarn/Cache'], [/^Library\/Caches\b/, 'AppData/Local'], [/^Library\/Preferences\/nextjs-nodejs\//, 'AppData/Roaming/nextjs-nodejs/Config/'],
+  [/^Library\/Caches\/Yarn$/, 'AppData/Local/Yarn/Cache'], [/^Library\/Caches\/claude-cli-nodejs$/, 'AppData/Local/claude-cli-nodejs/Cache'], [/^Library\/Caches\/sh\.sweepy\.app\//, 'AppData/Local/sh.sweepy.app/'], [/^Library\/Preferences\/nextjs-nodejs\//, 'AppData/Roaming/nextjs-nodejs/Config/'],
   [/^Library\/pnpm\//, 'AppData/Local/pnpm/'], [/^\.npm\/_cacache$/, 'AppData/Local/npm-cache/_cacache'], [/^\.npm\/_npx$/, 'AppData/Local/npm-cache/_npx'], [/^\.cache\/uv$/, 'AppData/Local/uv/cache'],
   [/^Movies$/, 'Videos'], [/^Library\/Containers\/com\.docker\.docker\/Data\/vms\/0\/data$/, 'AppData/Local/Docker/wsl']];
+// no blanket Library/Caches → AppData/Local: Local holds installed programs (Local/Programs, JetBrains Toolbox), not just caches
 // a path in the home folder, written the Mac way; on Linux and Windows, Mac-only places (Xcode, iPhone backups…) simply don't exist
 const L = (p) => path.join(H, LINUX ? XDG.reduce((x, [re, to]) => x.replace(re, to), p) : WIN ? APPDATA.reduce((x, [re, to]) => x.replace(re, to), p) : p);
 const tilde = (p) => p.replace(H, '~');
@@ -53,9 +54,12 @@ const run = (cmd, args, timeout = 8000) => {
 const readJSON = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const ls = (p) => { try { return fs.readdirSync(p, { withFileTypes: true }); } catch { return []; } };
 // Windows: open TCP connections from netstat ([state, local, remote, pid]) and program names by pid (tasklist)
-const netstat = () => (run('netstat', ['-ano'], 10000) || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c[0] === 'TCP' && c.length >= 5).map((c) => [c[3], c[1], c[2], c[4]]);
+let netstatOut; // one netstat per scan (privacy and ports both read it); 20 s: a busy PC can take over 10
+const netstat = () => (netstatOut ??= run('netstat', ['-ano'], 20000) || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c[0] === 'TCP' && c.length >= 5).map((c) => [c[3], c[1], c[2], c[4]]);
 const winNames = () => new Map((run('tasklist', ['/fo', 'csv', '/nh'], 10000) || '').split('\n').map((l) => l.match(/^"([^"]+)","(\d+)"/)).filter(Boolean).map((m) => [m[2], m[1].replace(/\.exe$/i, '')]));
-const has = (bin) => !!(WIN ? run('where', [bin], 3000) : run('/bin/sh', ['-lc', `command -v ${bin}`], 3000))?.trim();
+// Windows: look along PATH ourselves; `where` takes about a second per tool on a busy PC
+const has = (bin) => WIN ? (process.env.PATH || '').split(path.delimiter).some((d) => d && ['', ...(process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';')].some((x) => exists(path.join(d, bin + x))))
+  : !!run('/bin/sh', ['-lc', `command -v ${bin}`], 3000)?.trim();
 
 // Windows has no find(1). This covers exactly the expressions used in this file: roots, -mindepth/-maxdepth, -type d|f,
 // -name (several joined by -o), -prune, -not -path '*/x/*', -mtime +N (days), -size +NM. Links are never followed.
@@ -87,7 +91,7 @@ function jsFind(args) {
 async function jsSize(p) {
   let t = 0;
   const step = async (d) => { let es; try { es = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return; }
-    await Promise.all(es.map(async (e) => { const f = path.join(d, e.name); if (e.isDirectory()) return step(f); if (e.isFile()) { try { t += (await fs.promises.lstat(f)).size; } catch {} } })); };
+    await Promise.all(es.map(async (e) => { const f = path.join(d, e.name); if (e.isDirectory()) return step(f); if (e.isFile()) { try { const n = (await fs.promises.lstat(f)).size; t += n; } catch {} } })); }; // not t += await …: that reads t before the await and parallel stats overwrite each other
   try { const st = await fs.promises.lstat(p); if (!st.isDirectory()) return st.size; } catch { return null; }
   await step(p); return t;
 }
@@ -163,6 +167,10 @@ const projectFind = PROJECT_ROOTS.length ? runLater('find', [...PROJECT_ROOTS, '
 const MODEL_ROOTS = FIXTURE ? [] : ls(H).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !['Library', 'Applications', 'Movies', 'Music', 'Pictures', 'Public'].includes(e.name)).map((e) => path.join(H, e.name));
 const modelFind = MODEL_ROOTS.length && !WIN ? runLater('find', [...MODEL_ROOTS, '-maxdepth', '6', '(', '-name', 'node_modules', '-o', '-name', '.git', '-o', '-name', 'Library', ')', '-prune', '-o', '-type', 'f',
   '(', '-name', '*.gguf', '-o', '-name', '*.safetensors', '-o', '-name', '*.ggml', '-o', '-name', '*.mlpackage', '-o', '-name', '*.onnx', '-o', '-name', '*.pt', '-o', '-name', '*.ckpt', ')', '-size', '+200M', '-print'], 30000) : Promise.resolve('');
+// Windows: the process list (PowerShell + WMI) takes 5 to 30 seconds, so it runs alongside everything else
+const winPSLater = WIN && !FIXTURE ? runLater('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+  "$p = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,SessionId,Name,CommandLine,@{n='Started';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}}; " +
+  "$f = Get-CimInstance Win32_PageFileUsage | Select-Object AllocatedBaseSize,CurrentUsage; @{p=@($p); f=@($f)} | ConvertTo-Json -Compress -Depth 3"], 90000) : Promise.resolve(null);
 const pressureLater = FIXTURE || LINUX || WIN ? Promise.resolve(null) : runLater('memory_pressure', [], 8000);
 const WT_ROOTS = [...PROJECT_ROOTS, L('.cache'), L('.claude'), ...ls(H).filter((e) => e.isDirectory() && /(-wt|worktrees?)$/.test(e.name)).map((e) => L(e.name))].filter(exists);
 const gitFind = runLater('find', [...WT_ROOTS, '-maxdepth', '5', '-name', '.git', '-type', 'f', '-not', '-path', '*/node_modules/*'], 30000);
@@ -489,9 +497,7 @@ const kinds = [
   [/Virtualization\.VirtualMachine|limactl|(^|\/)colima /i, 'Docker'], [/(^|\/)python[0-9.]*\s+\S+\.py\b/i, 'Python'],
 ];
 // Windows: one PowerShell call for processes (start time as ISO text, the same text Stop checks) and the page file
-const winPS = WIN && !FIXTURE ? (() => { try { return JSON.parse(run('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-  "$p = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,SessionId,Name,CommandLine,@{n='Started';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}}; " +
-  "$f = Get-CimInstance Win32_PageFileUsage | Select-Object AllocatedBaseSize,CurrentUsage; @{p=@($p); f=@($f)} | ConvertTo-Json -Compress -Depth 3"], 30000) || 'null'); } catch { return null; } })() : null;
+const winPS = await winPSLater.then((o) => { try { return JSON.parse(o || 'null'); } catch { return null; } });
 const elapsed = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), t = [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':'); return d ? `${d}-${t}` : t; };
 const ps = WIN ? [] : (run('ps', ['axo', 'pid=,ppid=,rss=,etime=,lstart=,pgid=,command=']) || '').split('\n');
 const PS_LINE = /^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d{1,2}\s+[\d:]{8}\s+\d{4})\s+(\d+)\s+(.+)$/;

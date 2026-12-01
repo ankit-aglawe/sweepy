@@ -365,6 +365,15 @@ fn main() {
         // (boot.js / app.js), so it never flashes white. If the page never gets that far, show it anyway.
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
+                // a screen smaller than the window (a small laptop, a VM): each side that doesn't fit becomes 92% of the free area, centred
+                if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) {
+                    let a = m.work_area().size;
+                    let fit = |want: u32, have: u32| if want > have { (have as f64 * 0.92) as u32 } else { want };
+                    if s.width > a.width || s.height > a.height {
+                        let _ = w.set_size(tauri::PhysicalSize::new(fit(s.width, a.width), fit(s.height, a.height)));
+                        let _ = w.center();
+                    }
+                }
                 std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(2)); let _ = w.show(); });
             }
             Ok(())

@@ -158,7 +158,7 @@ button.see-all{border:0;width:100%}
 .tile .v{margin-top:auto;font-size:22px;font-weight:700;position:relative;z-index:1;display:flex;flex-direction:column;line-height:1.15;white-space:nowrap}
 .tile .v small{font-size:11.5px;margin-top:2px;white-space:normal;font-weight:500;color:var(--ink-2)}
 .tile.blue{background:var(--blue)}.tile.cream{background:var(--cream)}.tile.green{background:var(--green)}.tile.pink{background:var(--pink)}
-.tile.blue .v{color:#fff}.tile.blue .v small{color:#eaf6ff}
+.tile.blue .wave~.v{color:#fff}.tile.blue .wave~.v small{color:#eaf6ff} /* white only over the Docker wave; Open ports has none */
 .wave{position:absolute;inset:auto 0 0 0;height:62%;width:100%}
 .gauge{width:92px;height:50px;margin:8px auto 4px;display:block}
 a.tile{transition:transform .15s}a.tile:hover{transform:translateY(-2px)}
@@ -569,14 +569,14 @@ html.in-app .hero h2{font-size:34px;margin:10px 0 6px}
 html.in-app .hero p{margin-bottom:14px}
 html.in-app .disk-gauge{width:156px}
 html.in-app .tile{min-height:112px}
-html.in-app .dash .ring{width:64px;height:64px}
+html.in-app .dash .ring{width:64px;height:64px}html.in-app .dash .rings{margin-bottom:8px}
 html.in-app .dash .ring::before{-webkit-mask:radial-gradient(circle,transparent 25px,#000 26px);mask:radial-gradient(circle,transparent 25px,#000 26px)}
 html.in-app .a-kit,html.in-app .a-space,html.in-app .a-side{overflow:hidden}
 html.in-app .bars{min-height:0;padding-top:16px}
 .card-h{white-space:nowrap}
 .card-h .end{flex-shrink:0}
 @container (min-width:1041px){
-  html.in-app .dash{grid-template-rows:auto auto minmax(0,1fr) minmax(0,1fr)}
+  html.in-app .dash{grid-template-rows:min-content min-content minmax(172px,1fr) minmax(min-content,1fr)} /* nothing cut off: AI Toolkit always fits its rings and notices (the Installed line shows when there's room), Space by Type its whole legend; a short window scrolls instead. Biggest Items and Running Now span the flexible rows, so their long lists don't count */
   html.in-app .a-side .hero-img{min-height:90px}
 }
 
