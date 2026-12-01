@@ -405,6 +405,7 @@ if (LINUX) {
     const prog = ((unit ? j.ExecStart : j.Exec) || '').replace(/^[-@+!:]+/, '').split(/\s+/)[0] || '';
     const label = e.name.replace(/\.(desktop|service)$/, ''), managed = scope !== 'you' && MANAGED.test(label + ' ' + (j.Name || ''));
     const missing = !managed && !!prog && prog.startsWith('/') && !exists(prog);
+    if (scope === 'all' && !missing && (/^\/usr\/lib(exec)?\//.test(prog) || j['X-GNOME-Autostart-Phase'] || j.OnlyShowIn)) continue; // the desktop's own parts (settings daemon, keyring…), like macOS's own agents
     // everyone's login apps belong to the desktop itself unless their program is gone; snap services belong to snapd
     const fixable = scope === 'you' || (!managed && PLAIN_SYS.test(f) && (unit ? !/^snap[.-]/.test(label) : missing));
     const action = !fixable ? null : scope === 'you' ? { kind: 'startup', path: f } : { kind: 'admin', task: 'startup', path: f };
@@ -701,7 +702,7 @@ const seen = new Set();
 const ssOut = LINUX ? run('ss', ['-Htlnp'], 8000) : null; // Linux: ss (iproute2); lsof if ss is missing
 const listens = WIN ? netstat().filter(listening).map(([, local, , pid]) => [local.split(':').pop(), pid, (byPid.get(+pid)?.[6] || '?').split(/[ /]/).filter(Boolean).pop()])
   : ssOut != null // [port, pid, name]; ss shows the process only for your own servers
-  ? ssOut.split('\n').map((l) => { const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/); return [(c[3] || '').split(':').pop(), u ? u[2] : '0', u ? u[1] : '?']; })
+  ? ssOut.split('\n').map((l) => { const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/); return [(c[3] || '').split(':').pop(), u ? u[2] : '0', u ? u[1] : 'system services', /^(\*|0\.0\.0\.0|\[::\]):/.test(c[3] || '')]; })
   : (run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], 8000) || '').split('\n').slice(1).map((line) => { const p = line.split(/\s+/); return [(p[8] || '').split(':').pop(), p[1], p[0], /^(\*|0\.0\.0\.0|\[::\]):/.test(p[8] || '')]; });
 for (const [port, pid, pname, open] of listens) {
   const p = [pname, pid];

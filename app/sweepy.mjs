@@ -43,7 +43,8 @@ const APP_SCAN = WIN ? path.join(process.env.APPDATA || path.join(os.homedir(), 
 if (LINUX || WIN) {
   const words = (t) => typeof t !== 'string' ? t : t.replace(/macOS’s own window/g, 'your system’s password prompt').replace(/\bMac password\b/g, 'password')
     .replace(/\bSweepy Mac app\b/g, 'Sweepy app').replace(/\b(this|your|the) Mac\b/g, WIN ? '$1 PC' : '$1 computer').replace(/\bFinder\b/g, WIN ? 'File Explorer' : 'Files')
-    .replace(/\bthe Trash\b/g, WIN ? 'the Recycle Bin' : 'the Trash');
+    .replace(/\bthe Trash\b/g, WIN ? 'the Recycle Bin' : 'the Trash')
+    .replace(/part of macOS/g, 'part of the system').replace(/ hidden mac system /g, ' hidden junk system ');
   for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = (t, ...a) => w(words(t), ...a); }
   const log = console.log; console.log = (...a) => log(...a.map(words));
 }
@@ -130,6 +131,7 @@ const LISTS = {
     ...[...S.docker.images].sort((a, b) => (b.unique ?? dsize(b.size)) - (a.unique ?? dsize(a.size))).map((i) => ({ id: i.id, name: 'image ' + i.name, size: fmt(i.unique ?? dsize(i.size)), created: i.created })),
     ...S.docker.containers.map((c) => ({ id: c.id, name: 'container ' + c.name, image: c.image, state: c.state, size: fmt(dsize(c.size)) }))],
 };
+if (LINUX || WIN) LISTS.junk = LISTS.mac; // "Mac Junk" is "System Junk" there: `sweepy list junk`
 const span = (t) => (t >= 86400 ? `${Math.floor(t / 86400)}d ${Math.floor((t % 86400) / 3600)}h` : t >= 3600 ? `${Math.floor(t / 3600)}h ${Math.floor((t % 3600) / 60)}m` : `${Math.max(1, Math.floor(t / 60))}m`);
 const up = (e) => { const [d, r] = String(e).includes('-') ? e.split('-') : [0, e]; return r.split(':').map(Number).reduce((a, n) => a * 60 + n, 0) + d * 86400; };
 function processes(S) {

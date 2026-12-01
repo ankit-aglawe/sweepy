@@ -7,10 +7,10 @@ const BOOT_LINUX = !!window.__TAURI__ && !BOOT_WIN && /Linux/.test(navigator.use
 if (BOOT_LINUX || BOOT_WIN) document.documentElement.classList.add('linux', ...(BOOT_WIN ? ['windows'] : [])); // .linux: own title bar, no Full Disk Access
 window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s : s
   .replace(/macOS’s own window/g, 'your system’s password prompt').replace(/Mac password/g, 'password').replace(/Sweepy Mac app/g, 'Sweepy app')
-  .replace(/Mac [Jj]unk/g, (m) => (m[4] === 'J' ? 'System Junk' : 'System junk')).replace(/\b(this|your|the|This|Your|The) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 computer')
+  .replace(/Starts with Your Mac/g, BOOT_WIN ? 'Starts with Windows' : 'Starts at login').replace(/Mac [Jj]unk/g, (m) => (m[4] === 'J' ? 'System Junk' : 'System junk')).replace(/\b(this|your|the|This|Your|The) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 computer')
   .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, BOOT_WIN ? 'File Explorer' : 'Files').replace(/Keychain/g, BOOT_WIN ? 'Credential Manager' : 'keyring')
   .replace(/\bthe Trash\b/g, BOOT_WIN ? 'the Recycle Bin' : 'the Trash').replace(/\bTrash\b/g, BOOT_WIN ? 'Recycle Bin' : 'Trash')
-  .replace(/macOS/g, BOOT_WIN ? 'Windows' : 'Linux').replace(/\bMac\b/g, BOOT_WIN ? 'PC' : 'Linux');
+  .replace(/[,、] ?Xcode/g, '').replace(/macOS/g, BOOT_WIN ? 'Windows' : 'Linux').replace(/\bMac\b/g, BOOT_WIN ? 'PC' : 'Linux');
 // theme now, not when app.js runs: the page stays hidden until the app has drawn (html.ready), but the background shows
 try { const th = localStorage.getItem('sweepy-theme'); document.documentElement.dataset.theme = !th || th === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch {}
 // .ready shows the page; the Mac window itself starts hidden and is shown here, after the theme is set, so it never flashes white

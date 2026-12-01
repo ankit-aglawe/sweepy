@@ -39,6 +39,8 @@
   },
   "bundle": {
     "publisher": "Sweepy",
+    "shortDescription": "Clean up after AI coding tools",
+    "longDescription": "Finds caches, old chats, forgotten dev servers and risky add-ons from Claude Code, Codex, Cursor and more. Nothing is removed until you say so.",
     "active": true,
     "targets": [
       "app"

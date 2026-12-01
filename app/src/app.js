@@ -3,7 +3,8 @@ const APP = window.__TAURI__ ? window.__TAURI__.core : null; // set inside the M
 // theme: System follows macOS, Light/Dark pin it
 const THEME_MQ = matchMedia('(prefers-color-scheme: dark)');
 const theme = () => { try { return localStorage.getItem('sweepy-theme') || 'system'; } catch { return 'system'; } };
-const applyTheme = () => { const t = theme(); document.documentElement.dataset.theme = t === 'system' ? (THEME_MQ.matches ? 'dark' : 'light') : t; };
+const applyTheme = () => { const t = theme(); document.documentElement.dataset.theme = t === 'system' ? (THEME_MQ.matches ? 'dark' : 'light') : t;
+  window.__TAURI__?.window?.getCurrentWindow().setTheme(t === 'system' ? null : t).catch(() => {}); }; // the window's own title bar (Linux, Windows) follows too
 applyTheme(); THEME_MQ.addEventListener('change', applyTheme);
 // language: System picks the Mac's language if Sweepy has it, else English
 const LANGS = [['system', 'System'], ['en', 'English'], ['es', 'Español · Spanish'], ['fr', 'Français · French'], ['de', 'Deutsch · German'], ['ja', '日本語 · Japanese'], ['ko', '한국어 · Korean'], ['zh', '简体中文 · Chinese'], ['hi', 'हिन्दी · Hindi']];
@@ -219,7 +220,7 @@ function home() {
     : `<a class="tile blue" href="#processes/ports"><h4>Open ports</h4><div class="v">${S.ports.length}<small>apps listening for connections</small></div></a>`}
     <a class="tile green" href="#processes"><h4>Dev tools running</h4><svg class="pulse" viewBox="0 0 160 34"><path d="M0 18h40l6-12 8 24 6-18 5 6h25l6-14 8 22 5-8h51"/></svg><div class="v">${devProcs}<small>${forgotten.length ? forgotten.length + ' up over a day' : procs.length + ' processes in all'}</small></div></a>
     <a class="tile pink" href="#caches"><h4>AI caches</h4>${gauge(allTotal ? (aiCache / allTotal) * 100 : 0, '#ff5b6e', '#ffa3ae')}<div class="v">${fmt(aiCache)}<small>models + chat history</small></div></a>
-    <a class="tile cream" href="#skills"><h4>AI add-ons</h4><div class="v">${S.ai.skills.length} skills<small>${S.ai.mcp.length} MCP · ${S.ai.plugins.length} plugins</small></div></a></div>`;
+    <a class="tile cream" href="#skills"><h4>AI add-ons</h4><div class="v">${S.ai.skills.length} ${S.ai.skills.length === 1 ? 'skill' : 'skills'}<small>${S.ai.mcp.length} MCP · ${S.ai.plugins.length} ${S.ai.plugins.length === 1 ? 'plugin' : 'plugins'}</small></div></a></div>`;
 
   const top = cleanables.filter((c) => bigFilter === 'all' || c.level === bigFilter).slice(0, 7);
   // view only: each row opens the tab where it can be cleaned (with its notes and the rest of its group)
@@ -769,7 +770,7 @@ function processesView(sub) {
   if (cur[1] === 'ports') {
     const owners = [...new Map(S.ports.map((p) => [p.pid, p])).values()]; // one row per app, all its ports together
     const rows = owners.map((o) => { const mine = S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port);
-      return row({ id: 'port-' + o.pid, name: `${mine.join(' ')} · ${o.name}` }, { emo: '🔌', check: false, sub: o.cmd || `PID ${o.pid}`,
+      return row({ id: 'port-' + o.pid, name: `${mine.join(' ')} · ${o.name}` }, { emo: '🔌', check: false, sub: o.cmd || (o.pid ? `PID ${o.pid}` : 'Run by the system, not your account'),
         right: (S.ports.some((p) => p.pid === o.pid && p.network) ? '<span class="tag orange" title="Other devices on your network can reach it, not just this Mac">Open to network</span>' : '') + (o.action ? copyBtn(o.action, 'Stop') : '<span class="tag" title="Part of macOS (AirPlay, Handoff…). Sweepy leaves it alone.">macOS</span>') }); }).join('');
     return bar + stats + card(`Open Ports <small>${S.ports.length}</small>`, rows ? `<ul class="list">${rows}</ul>` : empty('🔒', 'No open ports'), { icon: '🔌' });
   }
@@ -966,7 +967,7 @@ function renderPlan() {
   // nothing ticked in a category: show what it holds, greyed, rather than "0 B"; the plan total counts only ticked items
   const amt = (on) => sum(on) || !on.some((i) => i.frees === 'unknown') ? fmt(sum(on)) : 'up to ' + fmt(on.reduce((t, i) => t + i.bytes, 0));
   const chosen = plan.filter((i) => planSel.has(i.id)), tot = sum(chosen);
-  $('#dlg-size').textContent = tot ? fmt(tot) : chosen.length ? `${chosen.length} items` : '';
+  $('#dlg-size').textContent = tot ? fmt(tot) : chosen.length ? `${chosen.length} ${chosen.length === 1 ? 'item' : 'items'}` : '';
   // categories Smart Clean picks from come first, then the ones that need a look; biggest first in each.
   // Ranked by the suggestion, not the live ticks, so a row never jumps while you tick it.
   const picked = (l) => l.some(smartSafe) ? 1 : 0;
@@ -1092,7 +1093,7 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
   let freed = 0, trashed = 0, mem = 0, failed = [];
   const adminItems = items.filter((i) => i.action?.kind === 'admin');
   if (adminItems.length) { // one password prompt for all of them
-    txt.textContent = 'Waiting for your Mac password…';
+    txt.textContent = ow('Waiting for your Mac password…');
     const res = await APP.invoke('run_actions', { actions: adminItems.map((i) => i.action) });
     res.forEach((r, k) => (r.ok ? (adminItems[k].frees === 'unknown' ? 0 : (freed += adminItems[k].bytes || 0)) : failed.push(adminItems[k].name + (r.output ? ` (${r.output})` : ''))));
     items = items.filter((i) => i.action?.kind !== 'admin');
@@ -1104,14 +1105,14 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
     const r = { ok: res.every((x) => x.ok), output: res.find((x) => !x.ok)?.output };
     // stops free memory, not disk: a leftover group counts each process that stopped
     [].concat(it.action || []).forEach((a, k) => { if (a.kind === 'kill' && res[k]?.ok) mem += it.procs?.[k]?.rss ?? (k ? 0 : it.rss || 0); });
-    if (!r.ok) failed.push(it.name);
+    if (!r.ok) failed.push(it.name + (r.output ? ` (${r.output})` : ''));
     else if (it.action?.kind === 'trash') trashed += it.bytes || 0; // still on disk until the Trash is emptied
     else if (it.frees !== 'unknown') freed += it.bytes || 0;
   }
   bar.style.width = '100%';
-  ttl.textContent = freed || mem ? `Freed ${[freed && fmt(freed), mem && fmt(mem) + ' of memory'].filter(Boolean).join(' and ')} ✨` : 'Done ✨';
+  ttl.textContent = freed || mem ? `Freed ${[freed && fmt(freed), mem && fmt(mem) + ' of memory'].filter(Boolean).join(' and ')} ✨` : failed.length && !trashed ? 'Nothing was cleaned' : 'Done ✨';
   txt.textContent = ow((trashed ? `${fmt(trashed)} moved to the Trash: empty it to get that space back. ` : '')
-    + (failed.length ? `${failed.length} couldn't be cleaned. ` : '') + 'Updating the numbers…');
+    + (failed.length === 1 ? `Couldn't clean ${failed[0]}. ` : failed.length ? `${failed.length} couldn't be cleaned: ${failed.join('; ')}. ` : '') + 'Updating the numbers…');
   try { await APP.invoke('rescan'); } catch {}
   // the reload picks up the new scan; the page stays hidden until it has drawn, and this card carries over, so nothing flickers
   try { sessionStorage.setItem('sweepy-done', JSON.stringify({ t: ttl.textContent, x: txt.textContent.replace('Updating the numbers…', '').trim(), y: $('.content')?.scrollTop || 0, long: !!trashed })); } catch {}
@@ -1154,7 +1155,7 @@ $('#q').addEventListener('input', filter);
 // ⌘K or ⌘F jumps to search from anywhere; Esc clears it
 document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'f') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
 // Windows and Linux: the same shortcuts use Ctrl, so say so
-if (document.documentElement.classList.contains('linux')) { $('.q-kbd').textContent = 'Ctrl K'; $('#q').setAttribute('aria-keyshortcuts', 'Control+K'); $('#settings').title = 'Settings (Ctrl+,)'; }
+if (document.documentElement.classList.contains('linux')) { $('#q').setAttribute('aria-keyshortcuts', 'Control+K'); $('#settings').title = 'Settings (Ctrl+,)'; }
 $('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#q').value) { e.preventDefault(); e.stopPropagation(); $('#q').value = ''; filter(); } });
 // ---------- Settings page: the gear in the top-right corner, or ⌘, ----------
 // the bundled CLI (one program, no Node needed); the app swaps in its real location
