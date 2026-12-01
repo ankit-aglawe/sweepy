@@ -219,8 +219,8 @@ const LV = { safe: green, careful: yellow, caution: yellow, permanent: red, trim
 const tilde = (t) => String(t || '').split(os.homedir()).join('~');
 // in a command, ~ must stay outside the quotes to expand: '/home/me/x' -> ~/'x'
 const tildeCmd = (t) => String(t || '').split(`'${os.homedir()}/`).join(`~/'`);
-// numbers shown in a list stay valid for `sweepy plan 3` (kept in ~/Library/Caches/sweepy, ~/.cache/sweepy on Linux)
-const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), WIN ? 'AppData/Local/sweepy/last.json' : LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
+// numbers shown in a list stay valid for `sweepy plan 3` (kept in ~/Library/Caches/sweepy, ~/.cache/sweepy on Linux, AppData/Local/sh.sweepy.app on Windows, not next to the installed app)
+const LAST = path.join(process.env.SWEEPY_HOME || os.homedir(), WIN ? 'AppData/Local/sh.sweepy.app/last.json' : LINUX ? '.cache/sweepy/last.json' : 'Library/Caches/sweepy/last.json');
 // a number in `sweepy plan 3` means row 3 of the last list you printed; the file remembers which list and when
 const remember = (ids) => { try { fs.mkdirSync(path.dirname(LAST), { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ ids, from: ['sweepy', cmd, ...rest].join(' '), at: Date.now() })); } catch {} };
 const recall = () => { try { const j = JSON.parse(fs.readFileSync(LAST, 'utf8')); return Array.isArray(j) ? Object.assign(j, { from: 'your last list' }) : Object.assign(j.ids, { from: j.from, at: j.at }); } catch { return []; } };

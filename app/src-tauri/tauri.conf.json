@@ -38,6 +38,7 @@
     }
   },
   "bundle": {
+    "publisher": "Sweepy",
     "active": true,
     "targets": [
       "app"
@@ -81,7 +82,8 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/nsis-sidebar.bmp"
       }
     }
   },
