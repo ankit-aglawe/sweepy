@@ -24,6 +24,8 @@ wput('.claude/projects/p/old.jsonl'); wput('.claude/projects/p/memory/MEMORY.md'
 for (const f of ['.claude/projects/p/old.jsonl']) fs.utimesSync(path.join(wx, f), new Date(Date.now() - 40 * 864e5), new Date(Date.now() - 40 * 864e5));
 fs.mkdirSync(path.join(wx, 'Desktop/shop/.git/worktrees/feature-x'), { recursive: true });
 wput('Desktop/shop-wt/.git', 'gitdir: ../shop/.git/worktrees/feature-x\n'); wput('Desktop/shop-wt/a.txt');
+// German Windows: netstat's states are translated
+fs.writeFileSync(path.join(wx, '.sweepy-fake.json'), JSON.stringify({ 'netstat -ano': '\r\nAktive Verbindungen\r\n\r\n  Proto  Lokale Adresse         Remoteadresse          Status           PID\r\n  TCP    0.0.0.0:135            0.0.0.0:0              ABHÖREN         960\r\n  TCP    127.0.0.1:3000         0.0.0.0:0              ABHÖREN         4242\r\n  TCP    [::]:445               [::]:0                 ABHÖREN         4\r\n  TCP    10.0.2.15:49700        1.2.3.4:443            HERGESTELLT     1234\r\n  TCP    10.0.2.15:49701        1.2.3.4:443            WARTEND         0\r\n  UDP    0.0.0.0:5353           *:*                                    1500\r\n' }));
 const out4 = path.join(os.tmpdir(), 'sweepy-detect-win.json');
 execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out4], { env: { ...process.env, SWEEPY_OS: 'win32', SWEEPY_HOME: wx }, stdio: 'pipe' });
 const S4 = JSON.parse(fs.readFileSync(out4, 'utf8')), ok4 = [];
@@ -37,6 +39,7 @@ check4('old chats pruned, memory kept', () => assert.equal(S4.caches.find((x) =>
 check4('worktree found and removed with git', () => { const w = S4.hidden.find((h) => h.group === 'Agent Worktrees'); assert.ok(w && w.action.kind === 'tool' && w.action.args.includes('remove'), JSON.stringify(w)); });
 check4('installed apps in AppData/Local never offered as caches', () => assert.ok(![...S4.caches, ...S4.mac].some((x) => /AppData\/Local\/(Programs|JetBrains)/.test(fwd(x.path || ''))), JSON.stringify(S4.mac.map((x) => x.path))));
 check4('copyable commands are PowerShell, not rm/mv', () => { const cmds = [...S4.caches, ...S4.mac, ...S4.projects].map((x) => x.cmd || '').filter(Boolean); assert.ok(cmds.length && cmds.every((c) => !/^(rm -rf|mv |find )/.test(c) && !c.includes(' && ')), cmds.join('\n')); assert.ok(cmds.some((c) => /Remove-Item|SendToRecycleBin/.test(c))); });
+check4('open ports found on a German Windows (netstat words translated)', () => assert.deepEqual(S4.ports.map((p) => p.port), [135, 445, 3000]));
 check4('marked as Windows', () => assert.equal(S4.os, 'windows'));
 fs.rmSync(wx, { recursive: true, force: true });
 console.log(`ok: Windows (${ok4.length}: ${ok4.join(', ')})`);

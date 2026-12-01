@@ -54,6 +54,9 @@ const run = (cmd, args, timeout = 8000) => {
 const readJSON = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const ls = (p) => { try { return fs.readdirSync(p, { withFileTypes: true }); } catch { return []; } };
 // Windows: open TCP connections from netstat ([state, local, remote, pid]) and program names by pid (tasklist)
+// netstat's state words are translated (German: ABHÖREN, HERGESTELLT), so tell states apart by address, the same in every language:
+// only a listening socket has remote port 0; a live connection has a real one and an owner (TIME_WAIT leftovers belong to PID 0)
+const listening = (c) => /:0$/.test(c[2]), connected = (c) => !/:0$/.test(c[2]) && c[3] !== '0';
 let netstatOut; // one netstat per scan (privacy and ports both read it); 20 s: a busy PC can take over 10
 const netstat = () => (netstatOut ??= run('netstat', ['-ano'], 20000) || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c[0] === 'TCP' && c.length >= 5).map((c) => [c[3], c[1], c[2], c[4]]);
 const winNames = () => new Map((run('tasklist', ['/fo', 'csv', '/nh'], 10000) || '').split('\n').map((l) => l.match(/^"([^"]+)","(\d+)"/)).filter(Boolean).map((m) => [m[2], m[1].replace(/\.exe$/i, '')]));
@@ -199,7 +202,7 @@ const KNOWN_HOSTS = [
 const AI_PROC = /^(claude|codex|cursor|chatgpt|ollama|gemini|windsurf|opencode|goose|kimi|copilot|lm studio|zed|cline|aider)/i;
 async function privacy() {
   const conns = WIN ? (() => { // the same lines the app parses: "<command> <pid> ->ip:port"
-    const names = winNames(), lines = netstat().filter((c) => c[0] === 'ESTABLISHED').map(([, , to, pid]) => `${(names.get(pid) || '?').replace(/ /g, '\\x20')} ${pid} ->${to}`);
+    const names = winNames(), lines = netstat().filter(connected).map(([, , to, pid]) => `${(names.get(pid) || '?').replace(/ /g, '\\x20')} ${pid} ->${to}`);
     return lines.length ? 'COMMAND PID NAME\n' + lines.join('\n') : '';
   })() : !LINUX ? run('lsof', ['+c', '0', '-nP', '-iTCP', '-sTCP:ESTABLISHED'], 8000) || '' : (() => {
     const lines = (run('ss', ['-Htnp', 'state', 'established'], 8000) || '').split('\n').map((l) => { // Recv-Q Send-Q Local Peer users:(("name",pid=N,fd=N))
@@ -696,7 +699,7 @@ data.memory = WIN ? (() => { // the page file is Windows' swap
 data.ports = [];
 const seen = new Set();
 const ssOut = LINUX ? run('ss', ['-Htlnp'], 8000) : null; // Linux: ss (iproute2); lsof if ss is missing
-const listens = WIN ? netstat().filter((c) => c[0] === 'LISTENING').map(([, local, , pid]) => [local.split(':').pop(), pid, (byPid.get(+pid)?.[6] || '?').split(/[ /]/).filter(Boolean).pop()])
+const listens = WIN ? netstat().filter(listening).map(([, local, , pid]) => [local.split(':').pop(), pid, (byPid.get(+pid)?.[6] || '?').split(/[ /]/).filter(Boolean).pop()])
   : ssOut != null // [port, pid, name]; ss shows the process only for your own servers
   ? ssOut.split('\n').map((l) => { const c = l.trim().split(/\s+/), u = l.match(/\("([^"]+)",pid=(\d+)/); return [(c[3] || '').split(':').pop(), u ? u[2] : '0', u ? u[1] : '?']; })
   : (run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], 8000) || '').split('\n').slice(1).map((line) => { const p = line.split(/\s+/); return [(p[8] || '').split(':').pop(), p[1], p[0], /^(\*|0\.0\.0\.0|\[::\]):/.test(p[8] || '')]; });
