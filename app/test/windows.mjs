@@ -48,10 +48,13 @@ if (process.platform === 'win32') {
   const check5 = (label, fn) => { fn(); ok5.push(label); };
   console.log('real scan:', JSON.stringify({ disk: R.disk, memory: R.memory, caches: R.caches.length, processes: R.processes.length, ports: R.ports.length, startup: R.startup.map((s) => [s.name, s.scope, !!s.action]), projects: R.projects.length, clis: R.ai.clis, docker: R.docker.installed }));
   check5('marked as Windows', () => assert.equal(R.os, 'windows'));
+  const cliOut = (...a) => execFileSync('node', [path.join(here, '..', 'sweepy.mjs'), ...a], { env: { ...process.env, NO_COLOR: '1' }, encoding: 'utf8', stdio: 'pipe' });
+  check5('CLI help: Windows words, Claude Code hint path not double-escaped', () => { const h = cliOut('help'); assert.match(h, /your PC/); assert.ok(!/\\\\/.test(h), h.split('\n').pop()); });
+  check5('CLI ports: system listeners not called macOS', () => assert.ok(!/macOS/.test(cliOut('list', 'ports'))));
   check5('disk measured', () => assert.ok(R.disk?.total > 0 && R.disk.free > 0));
   check5('memory and page file', () => assert.ok(R.memory?.total > 0 && R.memory.freePct > 0));
   check5('open ports listed', () => assert.ok(Array.isArray(R.ports) && R.ports.length > 0, 'Windows always listens on some ports'));
   check5('startup items read from the registry', () => assert.ok(Array.isArray(R.startup)));
-  check5('commands found on PATH (where)', () => assert.ok(R.ai.clis.includes('Bun'), 'bun is installed before the tests in CI'));
+  check5('commands found on PATH', () => assert.ok(R.ai.clis.includes('Bun'), 'bun is installed before the tests in CI'));
   console.log(`ok: real Windows (${ok5.length}: ${ok5.join(', ')})`);
 }

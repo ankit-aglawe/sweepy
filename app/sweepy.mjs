@@ -86,7 +86,7 @@ const dockerReclaim = (S) => { const D = S.docker; if (!D?.running) return [];
     vol && { id: 'docker-volumes', name: 'Unnamed Docker volumes no container uses', group: 'Docker', bytes: vol, level: 'caution', action: q('volumes').action, cmd: q('volumes').cmd,
       note: 'Data left by deleted containers. Named volumes (databases you set up) are kept.' }].filter(Boolean); };
 const cleanables = (S) => [...S.caches, ...S.mac, ...(S.hidden || []), ...S.projects, ...S.vitest, ...dockerReclaim(S)].filter((x) => x.bytes > 0).sort((a, b) => b.bytes - a.bytes);
-const owners = (S) => [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, action: o.action, cmd: o.cmd, level: o.action ? '' : 'macOS', group: 'Ports' }));
+const owners = (S) => [...new Map(S.ports.map((p) => [p.pid, p])).values()].map((o) => ({ id: 'port-' + o.pid, name: `${S.ports.filter((p) => p.pid === o.pid).map((p) => ':' + p.port).join(' ')} · ${o.name}`, action: o.action, cmd: o.cmd, level: o.action ? '' : LINUX || WIN ? 'system' : 'macOS', group: 'Ports' }));
 const ses = (p) => !p.session ? '' : p.session.alive ? '' : p.session.tool === 'unknown tool' ? 'leftover, unknown tool' : `leftover, ${p.session.tool} closed`;
 const procItems = (S) => S.processes.map((p) => ({ id: p.id, name: [p.kind === 'Claude' && !p.task && /Claude\.app/.test(p.cmd) ? 'Claude app' : p.kind, p.task, p.chat, ...(p.ports || []).map((x) => ':' + x), ses(p)].filter(Boolean).join(' · '), bytes: p.rss, action: p.action, cmd: 'kill ' + p.pid, level: '', group: 'Running', uptime: p.uptime }));
 const startupItems = (S) => S.startup.map((x) => ({ ...x, level: x.managed ? 'IT' : x.scope === 'you' ? 'you' : 'system', group: 'Startup', cmd: x.cmd }));
@@ -230,7 +230,8 @@ const rows = (list) => { if (!list.length) return dim('  (nothing)'); remember(l
   return list.map((x, i) => `${dim(String(i + 1).padStart(4))}  ${sized ? (x.size || x.memory || '').padStart(15) + '  ' : ''}${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}`).join('\n'); };
 const age = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 const fail = (msg) => { console.error(red('✗ ') + msg); process.exitCode = 1; };
-const usage = () => console.log(HELP + `\nAdd to Claude Code:  claude mcp add sweepy -- ${COMPILED ? JSON.stringify(process.execPath) : 'node ' + JSON.stringify(path.join(here, 'sweepy.mjs'))} mcp`);
+const shq = (p) => (WIN ? `"${p}"` : JSON.stringify(p)); // Windows shells take "C:\path" as is; JSON would double every backslash
+const usage = () => console.log(HELP + `\nAdd to Claude Code:  claude mcp add sweepy -- ${COMPILED ? shq(process.execPath) : 'node ' + shq(path.join(here, 'sweepy.mjs'))} mcp`);
 PROGRESS = process.stderr.isTTY && !JSON_OUT && cmd !== 'mcp';
 const scan = () => getScan(refresh);
 
