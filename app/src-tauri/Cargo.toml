@@ -14,6 +14,9 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 trash = "5"
 tauri-plugin-updater = "2"  # signed updates from sweepy.sh; checked and installed from Rust (no page access)
 
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+tauri-plugin-single-instance = "2" # opening Sweepy again shows the open window (macOS does this itself)
+
 [profile.release]
 strip = true
 lto = true

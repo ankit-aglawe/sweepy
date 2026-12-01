@@ -368,7 +368,12 @@ fn main() {
         }
         std::process::exit(1);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(target_os = "linux", target_os = "windows"))] // must come first: a second launch hands over to the open window and quits
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+    }));
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         // the window starts hidden (tauri.conf.json) and the page shows it once it has its theme and has drawn
         // (boot.js / app.js), so it never flashes white. If the page never gets that far, show it anyway.

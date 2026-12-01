@@ -253,7 +253,7 @@ else if (cmd === 'list') {
   if (!LISTS[rest[0]]) fail(rest[0] ? `No category "${rest[0]}". Pick one of: ${Object.keys(LISTS).join(', ')}` : `Which category? ${Object.keys(LISTS).join(', ')}`);
   else out(LISTS[rest[0]](scan()), (l) => rows(l) + (l.length ? dim(`\n\nNext: sweepy plan <number>…`) : ''));
 }
-else if (cmd === 'processes') out(processes(scan()), (p) => [
+else if (cmd === 'processes') out(processes(scan()), (p) => !p.byKind.length && !p.leftovers.length ? dim('No dev or AI processes running right now.') : [
   bold('By kind'), ...p.byKind.map((k) => `  ${k.memory.padStart(9)}  ${String(k.count).padStart(3)} × ${k.kind}${k.leftovers ? yellow(`  (${k.leftovers} leftover)`) : ''}`),
   p.chats.length ? '\n' + bold('Chats running') + '\n' + p.chats.map((x) => `  ${x.app.padEnd(7)} ${x.chat}${x.helpers ? dim(`  +${x.helpers} helper${x.helpers > 1 ? 's' : ''}`) : ''}`).join('\n') : '',
   '\n' + bold('Biggest'), ...p.biggest.map((x) => `  ${x.memory.padStart(9)}  ${dim(x.running.padStart(7))}  ${x.name}${x.forgotten ? yellow('  forgotten?') : ''}`),
@@ -265,7 +265,7 @@ else if (cmd === 'audit') out(audit(scan()), (l) => { if (!l.length) return gree
 else if (cmd === 'plan') {
   if (!rest.length) fail('Which items? e.g. sweepy plan 1 3, sweepy plan npm, or an id from sweepy list');
   else out(plan(scan(), rest, recall()), (p) => [
-    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}\n${' '.repeat(29)}${dim(x.does)}\n${' '.repeat(29)}${dim('$ ' + tildeCmd(x.command))}`),
+    ...p.items.map((x) => `  ${(x.size || '').padStart(15)}  ${(LV[x.level] || dim)((x.level || '').padEnd(9))} ${tilde(x.name)}\n${' '.repeat(29)}${dim(x.does)}${x.command ? `\n${' '.repeat(29)}${dim('$ ' + tildeCmd(x.command))}` : ''}`),
     p.items.length ? `\n  ${bold('Frees')} ${green(p.freedNow)} now${p.toTrash !== '0 B' ? ` · ${p.toTrash} goes to the Trash (freed when you empty it)` : ''}` : '',
     p.numbersFrom ? dim(`  Numbers are rows of ${p.numbersFrom}`) : '',
     p.notFound.length ? red(`  Not found: ${p.notFound.join(', ')}`) : '',
@@ -356,11 +356,11 @@ async function act(kind, refs) {
   process.stdout.write(dim('Working…\n'));
   let res; try { res = JSON.parse(execFileSync(bin, ['--run-actions'], { input: JSON.stringify(flat.map(([, a]) => a)), encoding: 'utf8', maxBuffer: 64e6, timeout: 600e3 })); }
   catch { return fail('The Sweepy app on this Mac is too old for this. Update Sweepy, then try again. Nothing changed.'); }
-  let freed = 0, done = 0;
+  let freed = 0, trashed = 0, done = 0;
   chosen.forEach((x, i) => { const mine = res.filter((_, k) => flat[k][0] === i), ok = mine.length && mine.every((r) => r.ok);
-    if (ok) { done++; if (x.frees !== 'unknown') freed += x.bytes || 0; }
+    if (ok) { done++; if ([].concat(x.action).every((a) => a?.kind === 'trash')) trashed += x.bytes || 0; else if (x.frees !== 'unknown') freed += x.bytes || 0; }
     console.log(`  ${ok ? green('✓') : red('✗')} ${tilde(x.name)}${ok ? '' : dim('  ' + (mine.find((r) => !r.ok)?.output || '').split('\n')[0].slice(0, 120))}`); });
-  console.log(bold(kind === 'clean' ? `\nFreed about ${fmt(freed)}.` : `\n${F.past} ${done} of ${chosen.length}.`) + dim(' Run sweepy scan --refresh to see the new numbers.'));
+  console.log(bold(kind === 'clean' ? `\n${[freed || !trashed ? `Freed about ${fmt(freed)}.` : '', trashed ? `Moved ${fmt(trashed)} to the Trash: empty it to get that space back.` : ''].filter(Boolean).join(' ')}` : `\n${F.past} ${done} of ${chosen.length}.`) + dim(' Run sweepy scan --refresh to see the new numbers.'));
   if (res.some((r) => !r.ok)) process.exitCode = 1;
 }
 

@@ -388,7 +388,7 @@ if (oldDl.length) {
 mark('startup');
 // ---------- Startup items: things that start with your Mac ----------
 // agents installed by an employer's IT (device management, security, VPN) are never offered for removal
-const MANAGED = /datto|forti|ninja|connectwise|screenconnect|splashtop|kaseya|n-able|atera|logmein|bomgar|beyondtrust|openvpn|jamf|kandji|mosyle|addigy|intune|microsoft\.(wdav|dlp|autoupdate)|crowdstrike|falcon|sentinel|zscaler|cisco|anyconnect|paloalto|globalprotect|okta|jumpcloud|sophos|eset|malwarebytes|tanium|netskope|kolide|carbonblack|cylance|absolute|workspaceone|airwatch|vmware|1password|tailscale/i;
+const MANAGED = /datto|forti|ninja|connectwise|screenconnect|splashtop|kaseya|n-able|atera|logmein|bomgar|beyondtrust|openvpn|jamf|kandji|mosyle|addigy|intune|microsoft\.(wdav|dlp|autoupdate)|crowdstrike|falcon|sentinel|zscaler|cisco|anyconnect|paloalto|globalprotect|okta|jumpcloud|sophos|eset|malwarebytes|tanium|netskope|kolide|carbonblack|cylance|absolute|workspaceone|airwatch|vmware(?![- ]user)|1password|tailscale/i;
 // helpers an app installs for everyone stay behind when the app is deleted (seen: com.docker.vmnetd with no Docker.app)
 const leftoverHelper = (label) => /^com\.docker\./.test(label) && !exists('/Applications/Docker.app');
 const PLAIN_PLIST = /^\/Library\/Launch(Agents|Daemons)\/[A-Za-z0-9._-]+\.plist$/; // the only shape the admin job accepts
@@ -504,7 +504,7 @@ const kinds = [
   [/(^|\/)tail\s+-[fF]|\bfswatch\b|\bwatchman\b|chokidar|(^|\/)entr\s/i, 'Watcher'], [/(^|\/)ssh\s(?=.*\s-[A-Za-z]*[LRDN])/, 'SSH tunnel'], [/cloudflared|(^|\/)ngrok\s|localtunnel/i, 'Tunnel'],
   [/ollama/i, 'Ollama'], [/LM Studio|(^|\/)lms /i, 'LM Studio'],
   [/jupyter|ipykernel|uvicorn|gradio|streamlit|fastapi|flask|mlx_lm|http\.server/i, 'Python server'], [/mcp/i, 'MCP'],
-  [/Virtualization\.VirtualMachine|limactl|(^|\/)colima /i, 'Docker'], [/(^|\/)python[0-9.]*\s+\S+\.py\b/i, 'Python'],
+  [/Virtualization\.VirtualMachine|limactl|(^|\/)colima /i, 'Docker'], [/(^|\/)python[0-9.]*\s+(?!\/usr\/(share|lib|libexec)\/)\S+\.py\b/i, 'Python'] /* not the desktop's own Python (input methods, applets) */,
 ];
 // Windows: one PowerShell call for processes (start time as ISO text, the same text Stop checks) and the page file
 const winPS = await winPSLater.then((o) => { try { return JSON.parse(o || 'null'); } catch { return null; } });
@@ -1135,7 +1135,7 @@ if (!FIXTURE && !LINUX) {
 if (!FIXTURE && LINUX) {
   const sysItem = (id, group, name, path, bytes, level, note, cmd, extra = {}) => data.system.push({ id: 'sys-' + id, group, name, path, bytes, level, note, action: admin(id), cmd: 'sudo ' + cmd, ...extra });
   const sumFiles = (list) => list.reduce((t, f) => { try { return t + fs.statSync(f).size; } catch { return t; } }, 0);
-  for (const [id, dir, name, cmd] of [['apt-cache', '/var/cache/apt/archives', 'Downloaded apt packages', 'apt-get clean'], ['dnf-cache', '/var/cache/dnf', 'dnf package cache', 'dnf clean all'], ['pacman-cache', '/var/cache/pacman/pkg', 'pacman package cache', 'pacman -Sc --noconfirm']]) {
+  for (const [id, dir, name, cmd] of [['apt-cache', '/var/cache/apt/archives', 'Downloaded apt packages', 'apt-get clean'], ['dnf-cache', exists('/var/cache/libdnf5') ? '/var/cache/libdnf5' : '/var/cache/dnf', 'dnf package cache', 'dnf clean all'] /* dnf5 (Fedora 41+) keeps it in libdnf5 */, ['pacman-cache', '/var/cache/pacman/pkg', 'pacman package cache', 'pacman -Sc --noconfirm']]) {
     const b = exists(dir) ? (await sizes([dir]))[dir] || 0 : 0;
     if (b > 50e6) sysItem(id, 'Package Caches', name, dir, b, 'safe', 'Installers your package manager already used. Downloaded again if ever needed.', cmd);
   }

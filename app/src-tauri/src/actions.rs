@@ -103,7 +103,23 @@ fn remove(path: &Path) -> Result<(), String> {
     };
     // a symlink is removed as a link; remove_dir_all never follows links inside the folder either
     let res = if meta.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    // read-only folders inside (some npm packages ship them) stop the delete halfway: make them writable and go again
+    let res = match res { Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => { make_writable(path); if meta.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) } } r => r };
     res.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Gives back write access to your own folders (and, on Windows, clears read-only files) under `path`. Never follows links.
+fn make_writable(path: &Path) {
+    let Ok(m) = std::fs::symlink_metadata(path) else { return };
+    if m.file_type().is_symlink() || (cfg!(unix) && !m.is_dir()) { return; } // on Unix only folders decide whether their entries can go
+    let mut p = m.permissions();
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; p.set_mode(p.mode() | 0o700); }
+    #[cfg(windows)]
+    #[allow(clippy::permissions_set_readonly_false)]
+    p.set_readonly(false);
+    let _ = std::fs::set_permissions(path, p); // not yours: left as it is, and the delete reports it
+    if m.is_dir() { if let Ok(rd) = std::fs::read_dir(path) { for e in rd.flatten() { make_writable(&e.path()); } } }
 }
 
 /// Move to the Trash. On macOS this uses the file manager directly (no Finder prompt), so "Put Back" isn't offered,
@@ -161,8 +177,18 @@ fn alive(pid: u32) -> bool {
 
 fn exec(c: &mut Command) -> Result<String, String> {
     let o = c.output().map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(if o.status.success() { &o.stdout } else { &o.stderr }).chars().take(400).collect();
-    if o.status.success() { Ok(text) } else { Err(text) }
+    if o.status.success() { return Ok(String::from_utf8_lossy(&o.stdout).chars().take(400).collect()); }
+    Err(tool_error(&String::from_utf8_lossy(&o.stderr)))
+}
+
+/// The useful part of a failed tool's stderr: warnings dropped, and files owned by root (often left by `sudo npm …`) said plainly.
+fn tool_error(err: &str) -> String {
+    let low = err.to_lowercase();
+    if ["eacces", "eperm", "permission denied", "operation not permitted"].iter().any(|k| low.contains(k)) {
+        return "Some of its files belong to another user (often left by running it with sudo), so it couldn't finish.".into();
+    }
+    let lines: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty() && !l.to_lowercase().contains("warn")).collect();
+    (if lines.is_empty() { err.trim().to_string() } else { lines.join(" ") }).chars().take(400).collect()
 }
 
 /// Run one action. `path_env` is the PATH of the person's login shell (where Homebrew, npm etc. live).
@@ -506,6 +532,22 @@ mod tests {
         assert!(d.join("new.jsonl").exists());
         assert!(d.join("memory/MEMORY.md").exists(), "memory files are kept even when old");
         assert!(run(&Action::Prune { dir: "/etc".into(), days: 30 }, &h, "").is_err());
+    }
+
+    #[test]
+    fn read_only_folders_are_still_removed() {
+        let d = std::env::temp_dir().join(format!("sweepy-ro-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("locked/deep")).unwrap();
+        std::fs::write(d.join("locked/deep/f.js"), "x").unwrap();
+        for p in [d.join("locked/deep"), d.join("locked")] { let mut m = std::fs::metadata(&p).unwrap().permissions(); m.set_readonly(true); std::fs::set_permissions(&p, m).unwrap(); }
+        remove(&d).unwrap();
+        assert!(!d.exists());
+    }
+
+    #[test]
+    fn tool_errors_skip_warnings_and_name_root_owned_files() {
+        assert_eq!(tool_error("npm WARN using --force Recommended protections disabled.\nnpm ERR! code ENOTEMPTY\n"), "npm ERR! code ENOTEMPTY");
+        assert!(tool_error("npm WARN using --force\nnpm ERR! code EACCES\nnpm ERR! syscall rmdir").contains("another user"));
     }
 
     #[test]
