@@ -54,6 +54,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .sb-toggle{position:absolute;right:-13px;top:24px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.08);z-index:2}
 .sb-toggle svg{transition:transform .22s}
 .side-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:20px;min-height:0;overflow-y:auto;scrollbar-width:none} /* on short windows the menu scrolls, the Storage card never squashes */
+@media (max-height:700px){html.in-app .sb-disk{display:none}} /* short windows (150% scaling, small laptops): the whole menu beats the Storage card, which repeats the hero */
 .sn-sec{font-size:9.5px;font-weight:600;color:#a3a3ad;text-transform:uppercase;letter-spacing:.09em;padding:10px 10px 2px;white-space:nowrap}
 .sn-item{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:11px;font-weight:500;font-size:13.5px;color:var(--ink-2);white-space:nowrap;position:relative}
 .sn-item:hover{background:var(--soft)}
@@ -462,6 +463,9 @@ html.in-app .topbar{position:sticky;top:0;z-index:20;background:var(--bg);margin
 ::-webkit-scrollbar-thumb{background:#d6cff7;border-radius:9999px;border:3px solid transparent;background-clip:content-box}
 ::-webkit-scrollbar-thumb:hover{background:#b9adf2;background-clip:content-box}
 ::-webkit-scrollbar-corner{background:transparent}
+:root[data-theme=dark] *{scrollbar-color:#4a4466 transparent} /* Windows always shows scrollbars: a dim one on dark */
+:root[data-theme=dark] ::-webkit-scrollbar-thumb{background:#4a4466;background-clip:content-box}
+:root[data-theme=dark] ::-webkit-scrollbar-thumb:hover{background:#5f587f;background-clip:content-box}
 
 .cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
 .cols2>.col{display:flex;flex-direction:column;gap:20px;min-width:0}
