@@ -146,11 +146,17 @@ pub fn which(bin: &str, path_env: &str) -> Option<PathBuf> {
 fn started_at(pid: u32) -> String {
     let out = if WINDOWS {
         let q = format!("$p = Get-CimInstance Win32_Process -Filter 'ProcessId={pid}'; if ($p -and $p.CreationDate) {{ $p.CreationDate.ToString('o') }}");
-        exec(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &q]))
+        exec(crate::hidden("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &q]))
     } else {
-        exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C"))
+        exec(crate::hidden("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C"))
     };
     out.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Windows: is this PID still running? tasklist answers in a blink; PowerShell + CIM (started_at) can take seconds.
+/// The CSV row quotes the PID, whatever the Windows language.
+fn alive(pid: u32) -> bool {
+    exec(crate::hidden("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])).map(|o| o.contains(&format!("\"{pid}\""))).unwrap_or(false)
 }
 
 fn exec(c: &mut Command) -> Result<String, String> {
@@ -194,16 +200,22 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
             if now != started.trim() {
                 return Err("That PID now belongs to a different process. Rescan first.".into());
             }
-            if WINDOWS { exec(Command::new("taskkill").args(["/PID", &pid.to_string()]))? } else { exec(Command::new("/bin/kill").arg(pid.to_string()))? };
+            // the same process as the scan saw (checked above), so from here on a quick "still running?" will do on Windows
+            let still = |pid: u32| if WINDOWS { alive(pid) } else { start_of(pid) == started.trim() };
+            // Windows: a polite taskkill fails outright for programs with no window ("can only be terminated forcefully"): go on to /F
+            if WINDOWS { let _ = exec(crate::hidden("taskkill").args(["/PID", &pid.to_string()])); } else { exec(crate::hidden("/bin/kill").arg(pid.to_string()))?; }
             // kill only asks; give it up to 3 s to exit, so Sweepy doesn't report a stop that didn't happen
             for _ in 0..30 {
-                if start_of(*pid) != started.trim() { return Ok(String::new()); }
+                if !still(*pid) { return Ok(String::new()); }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             // still the same process (same start time) after 3 s: force it. A PID that changed hands is never touched.
-            if WINDOWS { exec(Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]))? } else { exec(Command::new("/bin/kill").args(["-9", &pid.to_string()]))? };
+            if WINDOWS {
+                // the usual refusal: it runs as administrator and Sweepy doesn't
+                exec(crate::hidden("taskkill").args(["/PID", &pid.to_string(), "/F"])).map_err(|_| "Windows didn't let Sweepy stop it: it may be running as administrator. Close it from its own window.".to_string())?
+            } else { exec(crate::hidden("/bin/kill").args(["-9", &pid.to_string()]))? };
             for _ in 0..20 {
-                if start_of(*pid) != started.trim() { return Ok("Force-stopped: it ignored the polite stop.".into()); }
+                if !still(*pid) { return Ok("Force-stopped: it ignored the polite stop.".into()); }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             Err("It's still running even after a force stop. Quit it from its own window or terminal.".into())
@@ -213,7 +225,7 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 return Err(format!("{bin} isn't a tool Sweepy runs"));
             }
             let exe = which(bin, path_env).ok_or_else(|| format!("{bin} isn't installed"))?;
-            let mut c = Command::new(exe);
+            let mut c = crate::hidden(exe);
             c.args(args).env("PATH", path_env);
             if let Some(d) = cwd {
                 c.current_dir(under_home(d, home)?);
@@ -232,7 +244,7 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 }
             };
             if name.is_empty() || name.contains(['\\', '/', '"']) { return Err(format!("Not one of your startup items: {path}")) }
-            exec(Command::new("reg").args(["add", &format!("{WIN_APPROVED}\\{list}"), "/v", &name, "/t", "REG_BINARY", "/d", "030000000000000000000000", "/f"]))
+            exec(crate::hidden("reg").args(["add", &format!("{WIN_APPROVED}\\{list}"), "/v", &name, "/t", "REG_BINARY", "/d", "030000000000000000000000", "/f"]))
         }
         Action::Startup { path } => {
             let p = deletable(path, home)?;
@@ -246,7 +258,7 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
                 }
                 if unit {
                     let name = p.file_name().and_then(|n| n.to_str()).ok_or("No file name")?;
-                    exec(Command::new("/usr/bin/systemctl").args(["--user", "disable", "--now", name]))?;
+                    exec(crate::hidden("/usr/bin/systemctl").args(["--user", "disable", "--now", name]))?;
                 }
                 to_trash(&[p])?;
                 return Ok(String::new());
@@ -254,9 +266,9 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
             if !p.starts_with(home.join("Library/LaunchAgents")) || ext != "plist" {
                 return Err(format!("Not one of your startup items: {path}"));
             }
-            let uid = exec(Command::new("/usr/bin/id").arg("-u"))?;
+            let uid = exec(crate::hidden("/usr/bin/id").arg("-u"))?;
             // not loaded right now is fine: the file still goes, so it won't start next time
-            let _ = exec(Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{}", uid.trim())).arg(&p));
+            let _ = exec(crate::hidden("/bin/launchctl").arg("bootout").arg(format!("gui/{}", uid.trim())).arg(&p));
             to_trash(&[p])?; // the Trash renames on a name clash; a plain move into ~/.Trash would overwrite
             Ok(String::new())
         }
@@ -264,8 +276,8 @@ pub fn run(a: &Action, home: &Path, path_env: &str) -> Result<String, String> {
             let p = under_home(path, home)?;
             if WINDOWS {
                 // explorer exits with 1 even when it worked
-                Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| String::new()).map_err(|e| e.to_string())
-            } else if LINUX { exec(Command::new("/usr/bin/xdg-open").arg(p.parent().unwrap_or(home))) } else { exec(Command::new("/usr/bin/open").arg("-R").arg(p)) }
+                crate::hidden("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| String::new()).map_err(|e| e.to_string())
+            } else if LINUX { exec(crate::hidden("/usr/bin/xdg-open").arg(p.parent().unwrap_or(home))) } else { exec(crate::hidden("/usr/bin/open").arg("-R").arg(p)) }
         }
         Action::Admin { .. } => run_admin(std::slice::from_ref(a), home).remove(0),
     }
@@ -344,7 +356,7 @@ fn applescript_string(s: &str) -> String {
 /// Run admin jobs through macOS's own password window (`do shell script … with administrator privileges`).
 /// Sweepy never sees the password. Returns one result per job, in order.
 pub fn run_admin(jobs: &[Action], home: &Path) -> Vec<Result<String, String>> {
-    let uid = exec(Command::new("/usr/bin/id").arg("-u")).unwrap_or_default().trim().to_string();
+    let uid = exec(crate::hidden("/usr/bin/id").arg("-u")).unwrap_or_default().trim().to_string();
     let lines: Vec<Result<String, String>> = jobs.iter().map(|a| admin_line(a, home, &uid)).collect();
     let good: Vec<(usize, String)> = lines.iter().enumerate().filter_map(|(k, l)| l.as_ref().ok().map(|s| (k, s.clone()))).collect();
     let mut out: Vec<Result<String, String>> = lines.iter().map(|l| l.as_ref().map(|_| String::new()).map_err(|e| e.clone())).collect();
@@ -358,7 +370,7 @@ pub fn run_admin(jobs: &[Action], home: &Path) -> Vec<Result<String, String>> {
     }
     if LINUX {
         // the desktop's own password window (polkit); in a terminal pkexec asks there. 126 = dismissed, 127 = not allowed
-        match Command::new("/usr/bin/pkexec").args(["/bin/sh", "-c", &script]).output() {
+        match crate::hidden("/usr/bin/pkexec").args(["/bin/sh", "-c", &script]).output() {
             Ok(o) if o.status.success() => {
                 let text = String::from_utf8_lossy(&o.stdout);
                 for (n, (k, _)) in good.iter().enumerate() {
@@ -374,7 +386,7 @@ pub fn run_admin(jobs: &[Action], home: &Path) -> Vec<Result<String, String>> {
         return out;
     }
     let apple = format!("do shell script \"{}\" with administrator privileges with prompt \"Sweepy needs your password to clean system files.\"", applescript_string(&script));
-    let res = Command::new("/usr/bin/osascript").arg("-e").arg(&apple).output();
+    let res = crate::hidden("/usr/bin/osascript").arg("-e").arg(&apple).output();
     match res {
         Ok(o) if o.status.success() => {
             let text = String::from_utf8_lossy(&o.stdout).replace('\r', "\n");
@@ -545,7 +557,7 @@ mod tests {
         let a = Action::Kill { pid: std::process::id(), started: "Mon Jan  1 00:00:00 2001".into() };
         assert!(run(&a, Path::new("/"), "").unwrap_err().contains("different process"));
         // a process that has already exited counts as stopped
-        let gone = Command::new("/usr/bin/true").spawn().unwrap();
+        let gone = crate::hidden("/usr/bin/true").spawn().unwrap();
         let pid = gone.id();
         let _ = gone.wait_with_output();
         let a = Action::Kill { pid, started: "Mon Jan  1 00:00:00 2001".into() };
@@ -556,11 +568,11 @@ mod tests {
 
     #[test]
     fn kill_forces_a_process_that_ignores_the_polite_stop() {
-        let child = Command::new("/bin/sh").args(["-c", "trap '' TERM; while :; do sleep 1; done"]).spawn().unwrap();
+        let child = crate::hidden("/bin/sh").args(["-c", "trap '' TERM; while :; do sleep 1; done"]).spawn().unwrap();
         let pid = child.id();
         std::thread::spawn(move || { let _ = child.wait_with_output(); }); // reap it, so it doesn't linger as a zombie
         std::thread::sleep(std::time::Duration::from_millis(300)); // let the trap be set
-        let started = exec(Command::new("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        let started = exec(crate::hidden("/bin/ps").args(["-o", "lstart=", "-p", &pid.to_string()]).env("LC_ALL", "C")).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
         let a = Action::Kill { pid, started };
         assert!(run(&a, Path::new("/"), "").unwrap().starts_with("Force-stopped"));
     }

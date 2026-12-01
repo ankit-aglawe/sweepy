@@ -989,9 +989,9 @@ function renderPlan() {
   $('#run-now').textContent = tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
   const nPerm = chosen.filter(perm).length, trashed = chosen.filter((i) => i.action?.kind === 'trash').reduce((a, i) => a + known(i), 0);
-  $('#dlg-note').textContent = (nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
+  $('#dlg-note').textContent = ow((nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
     + (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? (plan === cleanables ? 'Safe items are ticked for you. ' : '') + 'Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
-    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.");
+    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app."));
   $('#dlg-note').classList.toggle('warn-note', !!nPerm);
 }
 $('#dlg-list').addEventListener('change', (e) => {
@@ -1110,8 +1110,8 @@ async function runClean(items) { // eslint-disable-line no-param-reassign
   }
   bar.style.width = '100%';
   ttl.textContent = freed || mem ? `Freed ${[freed && fmt(freed), mem && fmt(mem) + ' of memory'].filter(Boolean).join(' and ')} ✨` : 'Done ✨';
-  txt.textContent = (trashed ? `${fmt(trashed)} moved to the Trash: empty it to get that space back. ` : '')
-    + (failed.length ? `${failed.length} couldn't be cleaned. ` : '') + 'Updating the numbers…';
+  txt.textContent = ow((trashed ? `${fmt(trashed)} moved to the Trash: empty it to get that space back. ` : '')
+    + (failed.length ? `${failed.length} couldn't be cleaned. ` : '') + 'Updating the numbers…');
   try { await APP.invoke('rescan'); } catch {}
   // the reload picks up the new scan; the page stays hidden until it has drawn, and this card carries over, so nothing flickers
   try { sessionStorage.setItem('sweepy-done', JSON.stringify({ t: ttl.textContent, x: txt.textContent.replace('Updating the numbers…', '').trim(), y: $('.content')?.scrollTop || 0, long: !!trashed })); } catch {}
@@ -1146,7 +1146,7 @@ function syncCards() {
 $('#rescan').innerHTML = svg('refresh', 16);
 $('#rescan').addEventListener('click', async (e) => {
   if (!APP) return toast('This page shows the scan from ' + new Date(S.scannedAt).toLocaleString() + '. The Mac app rescans live.');
-  const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; $('#scanned').textContent = 'Scanning your Mac…';
+  const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; $('#scanned').textContent = ow('Scanning your Mac…');
   try { await APP.invoke('rescan'); location.reload(); }
   catch (err) { $('#scanned').textContent = String(err).slice(0, 80); b.classList.remove('spin'); b.disabled = false; }
 });

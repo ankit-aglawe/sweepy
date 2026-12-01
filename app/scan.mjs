@@ -25,7 +25,7 @@ const APPDATA = [[/^Library\/Application Support\//, 'AppData/Roaming/'], [/^Lib
 // a path in the home folder, written the Mac way; on Linux and Windows, Mac-only places (Xcode, iPhone backups…) simply don't exist
 const L = (p) => path.join(H, LINUX ? XDG.reduce((x, [re, to]) => x.replace(re, to), p) : WIN ? APPDATA.reduce((x, [re, to]) => x.replace(re, to), p) : p);
 const tilde = (p) => p.replace(H, '~');
-const q = (p) => `'${p.replace(/'/g, `'\\''`)}'`;
+const q = (p) => (WIN ? `'${p.replace(/'/g, "''")}'` : `'${p.replace(/'/g, `'\\''`)}'`); // PowerShell doubles a ' inside '…'; sh closes and reopens
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
 // SWEEPY_PROFILE=1 prints how long each section took (stderr), to find what makes scans slow
 const T0 = Date.now(); let TL = T0, TS = 'start';
@@ -115,7 +115,13 @@ const toolOf = (line) => { const [bin, ...args] = line.split(' '); return tool(b
 const WIN_RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', WIN_APPROVED = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved';
 const EMPTY_TRASH = LINUX ? del(L('.local/share/Trash/files'), L('.local/share/Trash/info')) : tool('osascript', ['-e', 'tell application "Finder" to empty trash']);
 const word = (x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : q(x));
-const show = (a) => !a ? '' : a.kind === 'delete' ? a.paths.map((p) => `rm -rf ${q(p)}`).join(' && ')
+// Windows: PowerShell (5.1 has no &&, so commands are joined with ;). q()'s single quotes work there too
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return true; } };
+const winShow = (a) => a.kind === 'delete' ? a.paths.map((p) => `Remove-Item -Recurse -Force ${q(p)}`).join('; ')
+  : a.kind === 'trash' ? 'Add-Type -AssemblyName Microsoft.VisualBasic; ' + a.paths.map((p) => `[Microsoft.VisualBasic.FileIO.FileSystem]::Delete${isDir(p) ? 'Directory' : 'File'}(${q(p)}, 'OnlyErrorDialogs', 'SendToRecycleBin')`).join('; ')
+  : a.kind === 'tool' ? (a.cwd ? `Set-Location ${q(a.cwd)}; ` : '') + [a.bin, ...a.args].map(word).join(' ')
+  : a.kind === 'prune' ? `Get-ChildItem ${q(a.dir)} -Recurse -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${a.days}) -and $_.FullName -notmatch '[\\\\/]memory[\\\\/]' } | Remove-Item` : null;
+const show = (a) => !a ? '' : WIN && winShow(a) != null ? winShow(a) : a.kind === 'delete' ? a.paths.map((p) => `rm -rf ${q(p)}`).join(' && ')
   : a.kind === 'trash' ? a.paths.map((p) => LINUX ? `gio trash ${q(p)}` : `mv ${q(p)} ~/.Trash/`).join(' && ')
   : a.kind === 'tool' ? (a.cwd ? `cd ${q(a.cwd)} && ` : '') + [a.bin, ...a.args].map(word).join(' ')
   : a.kind === 'prune' ? `find ${q(a.dir)} -type f -mtime +${a.days} -not -path '*/memory/*' -delete`
@@ -1077,13 +1083,13 @@ for (const [id, label, dir, group] of [['claude', 'Claude Code chats', L('.claud
     const b7 = older(7);
     if (b7 > atLeast(10e6)) Object.assign(whole, { name: id === 'claude' ? 'Claude Code chat history' : 'Codex sessions', bytes: b7, level: 'caution',
       note: `Chats older than 7 days. Keeps ${id === 'claude' ? "Claude's memory" : 'memory files'} and this week's chats.`,
-      action: { kind: 'prune', dir, days: 7 }, cmd: `find ${q(dir)} -type f -mtime +7 -not -path '*/memory/*' -delete` });
+      action: { kind: 'prune', dir, days: 7 }, cmd: show({ kind: 'prune', dir, days: 7 }) });
     else data.caches.splice(data.caches.indexOf(whole), 1); // nothing old enough: no card
   }
   const b30 = older(30);
   if (b30 > atLeast(10e6)) data.caches.push({ id: 'cache-' + id + '-old', name: `${label} older than 30 days`, group, path: tilde(dir), bytes: b30, level: 'safe',
     subsetOf: whole && data.caches.includes(whole) ? whole.id : undefined, // counted inside the 7-day item
-    note: 'Old enough that most people never reopen them. Keeps memory files.', action: { kind: 'prune', dir, days: 30 }, cmd: `find ${q(dir)} -type f -mtime +30 -not -path '*/memory/*' -delete` });
+    note: 'Old enough that most people never reopen them. Keeps memory files.', action: { kind: 'prune', dir, days: 30 }, cmd: show({ kind: 'prune', dir, days: 30 }) });
 }
 
 mark('system');

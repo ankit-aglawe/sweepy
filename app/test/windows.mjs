@@ -36,6 +36,7 @@ check4('target/ only in Rust projects', () => { assert.ok(S4.projects.some((p) =
 check4('old chats pruned, memory kept', () => assert.equal(S4.caches.find((x) => x.id === 'cache-claude-old')?.action.kind, 'prune'));
 check4('worktree found and removed with git', () => { const w = S4.hidden.find((h) => h.group === 'Agent Worktrees'); assert.ok(w && w.action.kind === 'tool' && w.action.args.includes('remove'), JSON.stringify(w)); });
 check4('installed apps in AppData/Local never offered as caches', () => assert.ok(![...S4.caches, ...S4.mac].some((x) => /AppData\/Local\/(Programs|JetBrains)/.test(fwd(x.path || ''))), JSON.stringify(S4.mac.map((x) => x.path))));
+check4('copyable commands are PowerShell, not rm/mv', () => { const cmds = [...S4.caches, ...S4.mac, ...S4.projects].map((x) => x.cmd || '').filter(Boolean); assert.ok(cmds.length && cmds.every((c) => !/^(rm -rf|mv |find )/.test(c) && !c.includes(' && ')), cmds.join('\n')); assert.ok(cmds.some((c) => /Remove-Item|SendToRecycleBin/.test(c))); });
 check4('marked as Windows', () => assert.equal(S4.os, 'windows'));
 fs.rmSync(wx, { recursive: true, force: true });
 console.log(`ok: Windows (${ok4.length}: ${ok4.join(', ')})`);

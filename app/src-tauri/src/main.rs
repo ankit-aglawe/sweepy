@@ -8,6 +8,15 @@ mod privacy;
 use actions::Action;
 use serde::Serialize;
 use std::process::Command;
+
+/// Every program the app runs: on Windows without a console window (the app has none, so each would get its own, visible)
+pub fn hidden<S: AsRef<std::ffi::OsStr>>(program: S) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(program);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); } // CREATE_NO_WINDOW
+    c
+}
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -48,7 +57,7 @@ async fn rescan(app: tauri::AppHandle) -> Result<(), String> {
         static SCAN: Mutex<()> = Mutex::new(());
         let _one = SCAN.lock().unwrap_or_else(|e| e.into_inner());
         let out = scan_file(&app)?;
-        let res = Command::new(sweepy_cli()?).args(["__scan", "--json"]).arg(&out).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
+        let res = hidden(sweepy_cli()?).args(["__scan", "--json"]).arg(&out).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
         if res.status.success() {
             Ok(())
         } else {
@@ -92,7 +101,7 @@ async fn agent_add(tool: String) -> Result<(), String> {
 /// started directly: no login shell per call, which can take a second or two with a big profile.
 fn user_tool(bin: &str) -> Result<Command, String> {
     let exe = actions::which(bin, login_path()).ok_or_else(|| format!("{bin} isn't installed"))?;
-    let mut c = Command::new(exe);
+    let mut c = hidden(exe);
     c.envs(login_env().iter().map(|(k, v)| (k, v)));
     Ok(c)
 }
@@ -128,7 +137,7 @@ fn login_env() -> &'static [(String, String)] {
     static E: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
     E.get_or_init(|| {
         if cfg!(windows) { return std::env::vars().filter(|(k, _)| !k.is_empty()).collect() } // Windows apps already get the full environment
-        let mut env: Vec<(String, String)> = Command::new(shell()).args(["-lc", "env -0"]).output().ok()
+        let mut env: Vec<(String, String)> = hidden(shell()).args(["-lc", "env -0"]).output().ok()
             .map(|o| o.stdout.split(|&b| b == 0).filter_map(|kv| String::from_utf8_lossy(kv).split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
             .unwrap_or_default();
         env.retain(|(k, _)| !k.is_empty() && k != "_" && k != "PWD" && k != "SHLVL" && k != "OLDPWD");
@@ -292,21 +301,21 @@ async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn open_full_disk_access() -> Result<(), String> {
     if !cfg!(target_os = "macos") { return Err("Only needed on a Mac.".into()) }
-    Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").status().map(|_| ()).map_err(|e| e.to_string())
+    hidden("/usr/bin/open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").status().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// AI Sessions sheet: open a server a session runs (http://localhost:<port>) in the default browser. Only a port number comes in.
 #[tauri::command]
 fn open_port(port: u16) -> Result<(), String> {
     let opener = if cfg!(target_os = "linux") { "/usr/bin/xdg-open" } else { "/usr/bin/open" };
-    Command::new(opener).arg(format!("http://localhost:{port}")).status().map(|_| ()).map_err(|e| e.to_string())
+    hidden(opener).arg(format!("http://localhost:{port}")).status().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Privacy page "Check again": who AI apps talk to right now and every sharing switch (`sweepy-cli __scan --privacy`).
 #[tauri::command]
 async fn connections() -> Result<String, String> {
     blocking(|| {
-        let res = Command::new(sweepy_cli()?).args(["__scan", "--privacy"]).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
+        let res = hidden(sweepy_cli()?).args(["__scan", "--privacy"]).envs(login_env().iter().map(|(k, v)| (k, v))).output().map_err(|e| e.to_string())?;
         if res.status.success() { Ok(String::from_utf8_lossy(&res.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&res.stderr).chars().take(300).collect()) }
     }).await
 }
@@ -354,7 +363,7 @@ fn main() {
     if args.len() > 1 || std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         use std::os::unix::process::CommandExt;
         match sweepy_cli() {
-            Ok(cli) => { let e = Command::new(cli).args(&args[1..]).exec(); eprintln!("{e}"); }
+            Ok(cli) => { let e = hidden(cli).args(&args[1..]).exec(); eprintln!("{e}"); }
             Err(e) => eprintln!("{e}"),
         }
         std::process::exit(1);

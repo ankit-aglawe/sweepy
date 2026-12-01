@@ -3,7 +3,7 @@
 //! key passed to curl on stdin so it never shows up in a process list.
 use serde_json::{json, Value};
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const SERVICE: &str = "sh.sweepy.app";
 
@@ -56,7 +56,7 @@ pub fn review(provider: &str, model: &str, prompt: &str) -> Result<String, Strin
         _ => ("https://api.openai.com/v1/chat/completions", format!("header = \"authorization: Bearer {key}\"\n"),
             json!({ "model": model, "messages": [{ "role": "user", "content": prompt }] })),
     };
-    let mut child = Command::new("/usr/bin/curl")
+    let mut child = crate::hidden(if cfg!(windows) { "curl.exe" } else { "/usr/bin/curl" }) // Windows 10+ ships curl.exe
         .args(["-sS", "--max-time", "120", "-K", "-", "-H", "content-type: application/json", "--data-raw"])
         .arg(body.to_string())
         .arg(url)
