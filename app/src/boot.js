@@ -10,7 +10,9 @@ window.osWords = (s) => !(BOOT_LINUX || BOOT_WIN) || typeof s !== 'string' ? s :
   .replace(/Starts with Your Mac/g, BOOT_WIN ? 'Starts with Windows' : 'Starts at login').replace(/Mac [Jj]unk/g, (m) => (m[4] === 'J' ? 'System Junk' : 'System junk')).replace(/\b(this|your|the|This|Your|The) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 computer')
   .replace(/Part of macOS \([^)]*\)/g, 'Part of your system').replace(/\bFinder\b/g, BOOT_WIN ? 'File Explorer' : 'Files').replace(/Keychain/g, BOOT_WIN ? 'Credential Manager' : 'keyring')
   .replace(/\bthe Trash\b/g, BOOT_WIN ? 'the Recycle Bin' : 'the Trash').replace(/\bTrash\b/g, BOOT_WIN ? 'Recycle Bin' : 'Trash')
-  .replace(/[,、] ?Xcode/g, '').replace(/\b(Dieser|Diesen|Diesem|Dein|Deinen|Deinem|Ihr|Ihren|Ihrem) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 Computer') // German: "Dieser Linux" is wrong
+  .replace(/[,、] ?Xcode/g, '').replace(/\b([Dd]ieser|[Dd]iesen|[Dd]iesem|[Dd]ein|[Dd]einen|[Dd]einem|Ihr|Ihren|Ihrem) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 Computer') // German: "Dieser Linux" is wrong
+  .replace(/\b([Ee]ste|del|[Tt]u) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 equipo').replace(/\b([Cc])e Mac\b/g, BOOT_WIN ? '$1e PC' : '$1et ordinateur').replace(/\b([Tt]on|du) Mac\b/g, BOOT_WIN ? '$1 PC' : '$1 ordinateur') // "Este Linux", "Ce Linux" read wrong
+  .replace(/(この|这台 ?|이 )Mac/g, (m, p) => BOOT_WIN ? m.replace('Mac', 'PC') : ({ 'この': 'このコンピュータ', '이 ': '이 컴퓨터' })[p] || '这台电脑').replace(/电脑 (?=\p{Script=Han})/gu, '电脑')
   .replace(/macOS/g, BOOT_WIN ? 'Windows' : 'Linux').replace(/\bMac\b/g, BOOT_WIN ? 'PC' : 'Linux');
 // theme now, not when app.js runs: the page stays hidden until the app has drawn (html.ready), but the background shows
 try { const th = localStorage.getItem('sweepy-theme'); document.documentElement.dataset.theme = !th || th === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch {}

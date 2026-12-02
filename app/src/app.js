@@ -7,12 +7,25 @@ const applyTheme = () => { const t = theme(); document.documentElement.dataset.t
   window.__TAURI__?.window?.getCurrentWindow().setTheme(t === 'system' ? null : t).catch(() => {}); }; // the window's own title bar (Linux, Windows) follows too
 applyTheme(); THEME_MQ.addEventListener('change', applyTheme);
 // language: System picks the Mac's language if Sweepy has it, else English
-const LANGS = [['system', 'System'], ['en', 'English'], ['es', 'Español · Spanish'], ['fr', 'Français · French'], ['de', 'Deutsch · German'], ['ja', '日本語 · Japanese'], ['ko', '한국어 · Korean'], ['zh', '简体中文 · Chinese'], ['hi', 'हिन्दी · Hindi']];
+const LANGS = [['system', 'System'], ['en', 'English'], ['es', 'Español · Spanish'], ['fr', 'Français · French'], ['de', 'Deutsch · German'], ['ja', '日本語 · Japanese'], ['ko', '한국어 · Korean'], ['zh', '简体中文 · Chinese']];
 const langPref = () => { try { return localStorage.getItem('sweepy-lang') || 'system'; } catch { return 'system'; } };
 const LANG_I = (() => { const p = langPref(), l = p === 'system' ? (navigator.language || 'en').slice(0, 2) : p; return (window.I18N_LANGS || []).indexOf(l); })();
 document.documentElement.lang = LANG_I < 0 ? 'en' : window.I18N_LANGS[LANG_I];
 // one English string -> current language (keeps leading/trailing marks like "⚠ " or " ▾"); null if none
-const t = (s) => { if (LANG_I < 0 || !s) return null; const m = s.match(/^([^\p{L}]*)(.*?)([^\p{L}]*)$/su), v = m && window.I18N[m[2]]?.[LANG_I]; return v ? m[1] + v + m[3] : null; };
+// Numbers and sizes become {n} ("of 3 selected" -> "of {n} selected"), and "A · B" is translated part by part.
+const NUM = /\d+(?:\.\d+)?(?: ?[KMGT]?B\b)?|\b[KMGT]?B\b/g;
+const t = (s) => {
+  if (LANG_I < 0 || !s) return null;
+  const L = (k) => window.I18N[k]?.[LANG_I];
+  const fill = (x) => { const nums = x.match(NUM), k = nums && L(x.replace(NUM, '{n}')); let i = 0; return k ? k.replace(/\{n\}/g, () => nums[i++]) : null; };
+  const x = s.trim(), whole = L(x) || fill(x); // whole first: "12d ago", "Checking…"
+  if (whole) return s.replace(x, () => whole);
+  const m = s.match(/^([^\p{L}]*)(.*?)([^\p{L}]*)$/su), core = m?.[2];
+  if (!core) return null;
+  let v = L(core) || fill(core);
+  if (!v && core.includes(' · ')) { const parts = core.split(' · '), tr = parts.map((p) => t(p) || p); if (tr.some((p, i) => p !== parts[i])) v = tr.join(' · '); }
+  return v ? m[1] + v + m[3] : null;
+};
 // ponytail: translates finished text after each render, not at each call site. Item names, paths and sentences
 // built from scan data stay English. Upgrade path if that matters: wrap strings in t() where they are written.
 const LINUX = document.documentElement.classList.contains('linux'); // set by boot.js in the Linux app
@@ -254,7 +267,7 @@ function home() {
   const side = big ? `<aside class="card side a-side"><div class="hero-img t-${TINT[big.group] || 'purple'}"><span class="hero-chip">${EMO[big.group] || ''} ${esc(big.group)}</span><span class="big-size">${fmt(big.bytes).replace(' ', '<small>')}</small></span><span class="hero-share">${Math.round((big.bytes / (allTotal || 1)) * 100)}% of everything found</span></div>
       <h2>${esc(big.name)}</h2><p>${esc(big.note || big.path || '')}</p>
       <div class="chips"><span class="tag green">${esc(big.group)}</span><span class="tag">◉ ${fmt(big.bytes)}</span>${levelTag(big) || lvl(big.level)}</div>
-      <a class="btn ghost" href="#${whereIs(big)}">Open in ${esc(big.group)} ${svg('arrow', 13)}</a></aside>`
+      <a class="btn ghost" href="#${whereIs(big)}">Open in <span>${esc(big.group)}</span> ${svg('arrow', 13)}</a></aside>`
     : `<aside class="card side a-side"><div class="hero-img"><span class="big-size">0<small>GB</small></span></div><h2>All tidy!</h2><p>Nothing big found.</p></aside>`;
 
   const parts = { hero, side, stats,
@@ -741,7 +754,7 @@ function openSession(x) {
   const oldest = Math.max(0, ...list.map((p) => p.secs || 0)), owner = list.find((p) => p.pid === x.owner);
   const started = new Date(new Date(S.scannedAt).getTime() - (owner?.secs || oldest) * 1000);
   const folder = owner?.cwd || list.find((p) => p.cwd)?.cwd, wt = list.find((p) => p.worktree)?.worktree;
-  const facts = [['Tool', x.tool], ['Status', closed ? (unknown ? 'Parent exited' : 'Closed') : 'Open'], ['Chat', ses.title || owner?.task], ['Started', `${started.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} (${ago(owner?.secs || oldest)} ago)`],
+  const facts = [['Tool', x.tool], ['Status', closed ? (unknown ? 'Parent exited' : 'Closed') : 'Open'], ['Chat', ses.title || owner?.task], ['Started', `${started.toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })} (${ago(owner?.secs || oldest)} ago)`],
     ['Folder', folder], ['Worktree', wt], ['Ports', (x.ports || []).map((p) => ':' + p).join(' ')], ['Memory', fmt(x.rss)], ['Processes', String(list.length)], ['Session', ses.id]].filter(([, v]) => v);
   const why = !closed ? ['green', 'Open', `${x.tool} is still running this session. Stop a single process only if you know it isn't needed; close ${x.tool} itself from its own window.`]
     : ['orange', unknown ? 'Leftover (unknown tool)' : 'Closed', x.note || ''];
@@ -987,7 +1000,8 @@ function renderPlan() {
   $('#copy').disabled = !chosen.length;
   $('#run-now').hidden = !APP;
   $('#run-now').disabled = !chosen.length;
-  $('#run-now').textContent = tot ? `Clean ${fmt(tot)}` : 'Clean now';
+  const stops = chosen.length && chosen.every((i) => [].concat(i.action || []).every((a) => a.kind === 'kill'));
+  $('#run-now').textContent = stops ? 'Stop now' : tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
   const nPerm = chosen.filter(perm).length, trashed = chosen.filter((i) => i.action?.kind === 'trash').reduce((a, i) => a + known(i), 0);
   $('#dlg-note').textContent = ow((nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
@@ -1088,7 +1102,7 @@ $('#run-now').addEventListener('click', () => { const items = plan.filter((i) =>
 async function runClean(items) { // eslint-disable-line no-param-reassign
   if (!items.length || !APP) return;
   const ov = $('#progress'), bar = $('#pg-fill'), txt = $('#pg-text'), ttl = $('#pg-title');
-  ov.hidden = false; ttl.textContent = 'Cleaning…'; document.body.classList.add('cleaning');
+  ov.hidden = false; ttl.textContent = items.every((i) => [].concat(i.action || []).every((a) => a.kind === 'kill')) ? 'Stopping…' : 'Cleaning…'; document.body.classList.add('cleaning');
   document.querySelectorAll('[data-clean="safe"]').forEach((b) => { b.innerHTML = '<span class="busy-dot"></span> Cleaning…'; });
   let freed = 0, trashed = 0, mem = 0, failed = [];
   const adminItems = items.filter((i) => i.action?.kind === 'admin');
@@ -1146,7 +1160,7 @@ function syncCards() {
 }
 $('#rescan').innerHTML = svg('refresh', 16);
 $('#rescan').addEventListener('click', async (e) => {
-  if (!APP) return toast('This page shows the scan from ' + new Date(S.scannedAt).toLocaleString() + '. The Mac app rescans live.');
+  if (!APP) return toast('This page shows the scan from ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang) + '. The Mac app rescans live.');
   const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; $('#scanned').textContent = ow('Scanning your Mac…');
   try { await APP.invoke('rescan'); location.reload(); }
   catch (err) { $('#scanned').textContent = String(err).slice(0, 80); b.classList.remove('spin'); b.disabled = false; }
@@ -1184,7 +1198,7 @@ function settingsView() {
       + row('Other apps', `<button class="btn ghost sm" data-cmd="${esc(JSON.stringify({ mcpServers: { sweepy: { command: CLI, args: ['mcp'] } } }, null, 2))}">Copy MCP config</button>`))}
     ${group('For you', row('Terminal', `<code class="set-code">sweepy scan</code><button class="btn ghost sm" data-cmd="${esc(document.documentElement.classList.contains('windows') ? `Add-Content $PROFILE 'Set-Alias sweepy "${CLI.replace(/["'`$]/g, '')}"'` : `echo "alias sweepy='\\"${CLI.replace(/["'$`\\]/g, '')}\\"'" >> ~/.zshrc`)}">Copy setup</button>`))}
     ${APP ? group('Updates', row('Check for updates', seg('data-upd', [['on', 'On'], ['off', 'Off']], updPref())) + (UPD ? row(`Sweepy ${esc(UPD)} is ready`, '<button class="btn yellow sm" data-set="update">Update and restart</button>') : '')) : ''}
-    ${group('About', row('Welcome', '<button class="btn ghost sm" data-set="welcome">Show again</button>') + row('Version', APP_VER || 'Website demo') + row('Last scan', `${new Date(S.scannedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${APP ? ' <button class="link-btn" data-set="rescan">Scan again</button>' : ''}`))}
+    ${group('About', row('Welcome', '<button class="btn ghost sm" data-set="welcome">Show again</button>') + row('Version', APP_VER || 'Website demo') + row('Last scan', `${new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}${APP ? ' <button class="link-btn" data-set="rescan">Scan again</button>' : ''}`))}
   </section>`;
 }
 const openSettings = () => { location.hash = 'settings'; };
@@ -1305,7 +1319,7 @@ $('#sb-disk').innerHTML = (dk ? `<div class="sb-label"><h6>Storage</h6><div clas
 const hr = new Date().getHours();
 { const part = hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening', g = t('Good ' + part);
   if (g) document.querySelector('.hello h1').innerHTML = `<b>${esc(g)}</b> 👋`; else $('#hello-name').textContent = part; }
-$('#scanned').textContent = 'Scanned ' + new Date(S.scannedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+$('#scanned').textContent = (t('Scanned') || 'Scanned') + ' ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 const todo = cleanables.filter((c) => c.bytes > 100e6).length + forgotten.length;
 render();
 document.documentElement.classList.add('ready');

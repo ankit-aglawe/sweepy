@@ -48,11 +48,10 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .logo{width:40px;height:40px;border-radius:50%;background:none;color:#fff;display:grid;place-items:center;justify-content:center;align-items:center;font:20px var(--display);flex:none}
 
 /* sidebar */
-.sidebar{align-self:stretch;position:relative;width:228px;background:var(--card);border-radius:var(--r-lg);padding:16px 12px;display:flex;flex-direction:column;gap:14px;transition:width .22s ease}
+.sidebar{align-self:stretch;position:relative;width:228px;background:var(--card);border-radius:var(--r-lg);padding:16px 12px;display:flex;flex-direction:column;gap:14px} /* no width animation: labels spilled out mid-way, and every frame re-laid out the page */
 .sb-head{display:flex;align-items:center;gap:10px;padding:0 4px;height:40px}
 .sb-name{font:22px var(--display);color:var(--ink)}
 .sb-toggle{position:absolute;right:-13px;top:24px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.08);z-index:2}
-.sb-toggle svg{transition:transform .22s}
 .side-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:20px;min-height:0;overflow-y:auto;scrollbar-width:none} /* on short windows the menu scrolls, the Storage card never squashes */
 @media (max-height:700px){html.in-app .sb-disk{display:none}} /* short windows (150% scaling, small laptops): the whole menu beats the Storage card, which repeats the hero */
 .sn-sec{font-size:9.5px;font-weight:600;color:#a3a3ad;text-transform:uppercase;letter-spacing:.09em;padding:10px 10px 2px;white-space:nowrap}
@@ -360,7 +359,7 @@ details.more-list[open] summary{display:none}
 
 /* inspector side sheet */
 dialog.sheet{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(460px,100vw);border-radius:28px 0 0 28px;padding:28px;overflow:auto}
-dialog.sheet[open]{animation:slide .22s ease}
+dialog.sheet[open]{animation:slide .24s cubic-bezier(.22,1,.36,1)}
 @keyframes slide{from{transform:translateX(40px);opacity:0}}
 .sheet-close{position:absolute;top:20px;right:20px}
 .ins-head{display:flex;gap:14px;align-items:center;margin-bottom:14px;padding-right:44px}
@@ -841,7 +840,7 @@ select.set-in:hover{color:var(--ink)}
 html,body,html.in-app .content{overscroll-behavior:none}
 .content.scrolling *{pointer-events:none}
 /* dialogs and toasts fade in instead of popping */
-dialog[open]:not(.sheet){animation:pop .16s ease-out}
+dialog[open]:not(.sheet){animation:pop .18s cubic-bezier(.22,1,.36,1)}
 dialog[open]::backdrop{animation:fade .16s ease-out}
 .toast:not([hidden]){animation:toastin .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}

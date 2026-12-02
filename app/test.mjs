@@ -63,7 +63,20 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
 // translations: every string has one entry per language
 {
   const w = {}; new Function('window', fs.readFileSync(new URL('./src/i18n.js', import.meta.url), 'utf8'))(w);
-  for (const [k, v] of Object.entries(w.I18N)) assert.equal(v.length, w.I18N_LANGS.length, `i18n "${k}" needs ${w.I18N_LANGS.length} translations`);
+  for (const [k, v] of Object.entries(w.I18N)) {
+    assert.equal(v.length, w.I18N_LANGS.length, `i18n "${k}" needs ${w.I18N_LANGS.length} translations`);
+    const n = (k.match(/\{n\}/g) || []).length;
+    v.forEach((x) => assert.equal((x.match(/\{n\}/g) || []).length, n, `i18n "${k}": every language keeps its ${n} {n}`));
+  }
+  // app.js lookup: exact text, numbers and sizes as {n}, " · " parts one by one
+  const tSrc = src.slice(src.indexOf('const NUM'), src.indexOf('const LINUX'));
+  const t = new Function('window', 'LANG_I', tSrc + '; return t;')(w, w.I18N_LANGS.indexOf('de'));
+  assert.equal(t('3 of 10 selected'), '3 von 10 ausgewählt');
+  assert.equal(t('Clean 4.0 GB'), '4.0 GB bereinigen');
+  assert.equal(t('Checking…'), 'Wird geprüft…');
+  assert.equal(t('12d ago'), 'vor 12 T.');
+  assert.equal(t('PID 42 · up 7d'), 'PID 42 · seit 7 T.');
+  assert.equal(t('qwen8b-base model'), null);
   console.log(`ok: translations (${Object.keys(w.I18N).length} strings × ${w.I18N_LANGS.length} languages)`);
 }
 
