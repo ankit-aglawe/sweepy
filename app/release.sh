@@ -33,11 +33,17 @@ UPD='{"bundle":{"createUpdaterArtifacts":true}}'
 npm test
 rm -rf "$OUT" && mkdir -p "$OUT"
 # a Sweepy DMG still mounted (an earlier one opened to check it, or a failed build's scratch image) makes the DMG step fail
-hdiutil info | awk '/^image-path/ { p = /Sweepy|rw\.[0-9]+\./ } p && /^\/dev\/disk[0-9]+\t/ { print $1 }' | while read -r d; do hdiutil detach "$d" -force >/dev/null || true; done
+detach_dmgs() { hdiutil info | awk '/^image-path/ { p = /Sweepy|rw\.[0-9]+\./ } p && /^\/dev\/disk[0-9]+\t/ { print $1 }' | while read -r d; do hdiutil detach "$d" -force >/dev/null || true; done; }
+detach_dmgs
 
 echo "== Mac"
 npm run build:cli
-npx tauri build --bundles app,dmg --config "$UPD"
+# macOS sometimes keeps the DMG's scratch image busy ("hdiutil: couldn't unmount … Resource busy"): clear it and try again
+for try in 1 2 3; do
+  npx tauri build --bundles app,dmg --config "$UPD" && break
+  if [[ $try == 3 ]]; then echo "The DMG step failed 3 times."; exit 1; fi
+  echo "DMG step failed (macOS held the disk image busy), trying again"; detach_dmgs; sleep 5
+done
 M=src-tauri/target/release/bundle
 cp "$M/dmg/Sweepy_${VERSION}_aarch64.dmg" "$OUT/"
 cp "$M/macos/Sweepy.app.tar.gz" "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz"
