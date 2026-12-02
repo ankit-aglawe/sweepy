@@ -1,0 +1,5 @@
+#!/bin/sh
+# makensis from Docker (Debian's NSIS 3.08): Homebrew's crashes on Tauri's installer script. Colima shares /Users only.
+# Win/RestartManager.nsh (NSIS 3.09+, zlib licence) sits next to this file because 3.08 doesn't have it.
+# Image: docker run --name n debian:bookworm sh -c 'apt-get update && apt-get install -y nsis' && docker commit n sweepy-nsis
+exec docker run --rm --platform linux/arm64 -v /Users:/Users -w "$PWD" sweepy-nsis makensis "-X!addincludedir $(cd "$(dirname "$0")" && pwd)" "$@"

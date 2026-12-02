@@ -392,7 +392,7 @@ function privacy(args) {
 // ---------- sweepy update: is a newer Sweepy out? The CLI ships inside the app, so updating the app updates the CLI ----------
 const newerThan = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); return false; };
 async function update() {
-  const url = process.env.SWEEPY_UPDATE_URL || 'https://sweepy.sh/updates/latest.json'; // the same file the app's signed updater reads
+  const url = process.env.SWEEPY_UPDATE_URL || 'https://github.com/ankit-aglawe/sweepy/releases/latest/download/latest.json'; // the same file the app's signed updater reads
   let j; try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('HTTP ' + r.status); j = await r.json(); }
   catch { return fail(`Couldn't reach ${new URL(url).host} to check for updates. Are you online?`); }
   const newer = newerThan(j.version, VERSION);

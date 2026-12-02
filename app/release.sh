@@ -1,47 +1,70 @@
 #!/bin/zsh
-# Build a Sweepy release: Apple Silicon app + DMG, signed with your Developer ID, notarized by Apple,
-# plus the signed update files the app checks at https://sweepy.sh/updates/latest.json.
+# Build a Sweepy release for every platform, ready to upload to a GitHub Release (tag v<version>):
+#   Mac (Apple Silicon) .dmg + update archive, Windows installer, Linux .deb/.rpm (x86_64 and ARM),
+#   latest.json (what installed apps check for updates) and SHA256SUMS.
 #
-#   ./release.sh            real release (needs the one-time setup in RELEASE.md)
-#   ./release.sh --dev      same pipeline signed with "Sweepy Dev", no notarization (to test the pipeline)
+#   ./release.sh     needs Colima (docker) running, plus the sweepy-nsis image (see nsis/makensis)
 #
-# Output: release/<version>/  Sweepy_<version>_aarch64.dmg, Sweepy.app.tar.gz(.sig), latest.json
+# The Mac app is signed with your Developer ID and notarized when one is set up (RELEASE.md), and left
+# unsigned (ad-hoc) otherwise. Update files are always signed with the updater key.
+# Output: release/<version>/
 set -euo pipefail
 cd "${0:A:h}"
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="$PWD/nsis:$HOME/.cargo/bin:$PATH"
 VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 OUT="release/$VERSION"
+REPO="https://github.com/ankit-aglawe/sweepy/releases/download/v$VERSION"
+docker info >/dev/null 2>&1 || { echo "Start Colima first (colima start): Linux and Windows build in Docker."; exit 1; }
 
-if [[ "${1:-}" == "--dev" ]]; then
-  export APPLE_SIGNING_IDENTITY="Sweepy Dev"
-  unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
-  echo "Dev release $VERSION: signed with Sweepy Dev, not notarized (only opens on this Mac)."
+# Mac signing: Developer ID + notarization when available, ad-hoc otherwise
+ID=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+if [[ -n "$ID" && -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_ISSUER:-}" && -n "${APPLE_API_KEY_PATH:-}" ]]; then
+  export APPLE_SIGNING_IDENTITY="$ID"; echo "Release $VERSION: Mac signed with $ID and notarized."
 else
-  # Developer ID from the login keychain, e.g. "Developer ID Application: Your Name (TEAMID)"
-  export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)}"
-  [[ "$APPLE_SIGNING_IDENTITY" == Developer\ ID\ Application:* ]] || { echo "No Developer ID Application certificate found. See RELEASE.md step 1."; exit 1; }
-  # Tauri notarizes when these are set (App Store Connect API key, RELEASE.md step 2)
-  [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_ISSUER:-}" && -n "${APPLE_API_KEY_PATH:-}" ]] || { echo "Notarization key not set (APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH). See RELEASE.md step 2."; exit 1; }
-  echo "Release $VERSION: $APPLE_SIGNING_IDENTITY, notarized."
+  export APPLE_SIGNING_IDENTITY="-"; unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+  echo "Release $VERSION: Mac app unsigned (no Developer ID + notarization key; see RELEASE.md)."
 fi
 
 # update files are signed with the key whose public half is built into the app (password lives in the Keychain)
 export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/sweepy-updater.key)"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -s sweepy-updater-key-password -w)"
+UPD='{"bundle":{"createUpdaterArtifacts":true}}'
 
 npm test
-npx tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
+rm -rf "$OUT" && mkdir -p "$OUT"
 
-B=src-tauri/target/release/bundle
-mkdir -p "$OUT"
-cp "$B/dmg/Sweepy_${VERSION}_aarch64.dmg" "$B/macos/Sweepy.app.tar.gz" "$B/macos/Sweepy.app.tar.gz.sig" "$OUT/"
+echo "== Mac"
+npm run build:cli
+npx tauri build --bundles app,dmg --config "$UPD"
+M=src-tauri/target/release/bundle
+cp "$M/dmg/Sweepy_${VERSION}_aarch64.dmg" "$OUT/"
+cp "$M/macos/Sweepy.app.tar.gz" "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz"
+cp "$M/macos/Sweepy.app.tar.gz.sig" "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz.sig"
+
+echo "== Windows"
+SWEEPY_TRIPLE=x86_64-pc-windows-msvc node build-cli.mjs
+npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$UPD"
+W=src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
+cp "$W/Sweepy_${VERSION}_x64-setup.exe" "$W/Sweepy_${VERSION}_x64-setup.exe.sig" "$OUT/"
+
+echo "== Linux"
+./build-linux.sh && ./build-linux.sh amd64
+cp "release/linux/Sweepy_${VERSION}_arm64.deb" "release/linux/Sweepy_${VERSION}_amd64.deb" \
+   "release/linux/Sweepy-${VERSION}-1.aarch64.rpm" "release/linux/Sweepy-${VERSION}-1.x86_64.rpm" "$OUT/"
+
+# Linux installs from .deb/.rpm update through the package, not the app, so they have no entry here
 node -e '
-const [v, sig, out] = process.argv.slice(1);
-require("fs").writeFileSync(out + "/latest.json", JSON.stringify({ version: v, notes: "See https://sweepy.sh/changelog", pub_date: new Date().toISOString(),
-  platforms: { "darwin-aarch64": { signature: sig, url: `https://sweepy.sh/updates/${v}/Sweepy.app.tar.gz` } } }, null, 2));
-' "$VERSION" "$(cat "$OUT/Sweepy.app.tar.gz.sig")" "$OUT"
+const [v, repo, out, mac, win] = process.argv.slice(1);
+require("fs").writeFileSync(out + "/latest.json", JSON.stringify({ version: v, notes: `https://github.com/ankit-aglawe/sweepy/releases/tag/v${v}`, pub_date: new Date().toISOString(),
+  platforms: {
+    "darwin-aarch64": { signature: mac, url: `${repo}/Sweepy_${v}_aarch64.app.tar.gz` },
+    "windows-x86_64": { signature: win, url: `${repo}/Sweepy_${v}_x64-setup.exe` } } }, null, 2));
+' "$VERSION" "$REPO" "$OUT" "$(cat "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz.sig")" "$(cat "$OUT/Sweepy_${VERSION}_x64-setup.exe.sig")"
+(cd "$OUT" && shasum -a 256 Sweepy* > SHA256SUMS)
 
-codesign --verify --deep --strict "$B/macos/Sweepy.app" && echo "Signature OK"
-if [[ "${1:-}" != "--dev" ]]; then spctl --assess --type execute "$B/macos/Sweepy.app" && echo "Gatekeeper accepts it"; fi
+codesign --verify --deep --strict "$M/macos/Sweepy.app" && echo "Mac signature OK"
+if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then spctl --assess --type execute "$M/macos/Sweepy.app" && echo "Gatekeeper accepts it"; fi
 echo "Done: $OUT"
 ls -lh "$OUT"
+echo "Upload (GitHub CLI signed in to the account that owns the repo):"
+echo "  gh release create v$VERSION $OUT/* --repo ankit-aglawe/sweepy --title \"Sweepy $VERSION\" --notes-file RELEASE-NOTES.md"

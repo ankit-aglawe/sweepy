@@ -58,6 +58,7 @@
       "binaries/sweepy-cli"
     ],
     "macOS": {
+      "minimumSystemVersion": "13.0",
       "dmg": {
         "background": "dmg/background.tiff",
         "windowSize": {
@@ -93,7 +94,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVDRTcyMjM1NjYzQzFFNUMKUldSY0hqeG1OU0xuWEtiYlZCaVc5N0tmWUVNT0doY3lRZlEwNzVxd0hEcUt1VG1yNUVmTFlBTTYK",
       "endpoints": [
-        "https://sweepy.sh/updates/latest.json"
+        "https://github.com/ankit-aglawe/sweepy/releases/latest/download/latest.json"
       ]
     }
   }
