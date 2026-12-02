@@ -331,4 +331,5 @@ window.I18N = {
   'Saved in Keychain': ['Guardada en el Llavero', 'Enregistrée dans le trousseau', 'Im Schlüsselbund gesichert', 'キーチェーンに保存済み', '已存入钥匙串', '키체인에 저장됨'],
   'Scan with SkillSpector': ['Revisar con SkillSpector', 'Vérifier avec SkillSpector', 'Mit SkillSpector prüfen', 'SkillSpectorで確認', '用 SkillSpector 检查', 'SkillSpector로 검사'],
   'Open-source checks from NVIDIA · free, no AI': ['Comprobaciones de código abierto de NVIDIA · gratis, sin IA', 'Vérifications open source de NVIDIA · gratuit, sans IA', 'Open-Source-Prüfungen von NVIDIA · kostenlos, ohne KI', 'NVIDIAのオープンソースのチェック · 無料・AIなし', '来自 NVIDIA 的开源检查 · 免费、不用 AI', 'NVIDIA의 오픈소스 검사 · 무료, AI 없음'],
+  'Scan all with SkillSpector': ['Revisar todo con SkillSpector', 'Tout vérifier avec SkillSpector', 'Alle mit SkillSpector prüfen', 'すべてSkillSpectorで確認', '全部用 SkillSpector 检查', '모두 SkillSpector로 검사'],
 };
