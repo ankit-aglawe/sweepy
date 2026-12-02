@@ -136,7 +136,17 @@ fn app_scan_path(home: &str) -> String {
 fn login_env() -> &'static [(String, String)] {
     static E: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
     E.get_or_init(|| {
-        if cfg!(windows) { return std::env::vars().filter(|(k, _)| !k.is_empty()).collect() } // Windows apps already get the full environment
+        if cfg!(windows) { // Windows apps get the full environment, as it was when Sweepy started: add where winget and uv put
+            // new programs, so a tool installed while Sweepy is open is found without restarting it
+            let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !k.is_empty()).collect();
+            let var = |k: &str| std::env::var(k).unwrap_or_default();
+            let extra = [format!("{}\\.local\\bin", var("USERPROFILE")), format!("{}\\Microsoft\\WinGet\\Links", var("LOCALAPPDATA")), format!("{}\\npm", var("APPDATA")), format!("{}\\.cargo\\bin", var("USERPROFILE")), format!("{}\\.bun\\bin", var("USERPROFILE"))];
+            match env.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("PATH")) {
+                Some((_, path)) => for d in extra { if !path.split(';').any(|p| p.eq_ignore_ascii_case(&d)) { path.push(';'); path.push_str(&d); } },
+                None => env.push(("Path".into(), extra.join(";"))),
+            }
+            return env;
+        }
         let mut env: Vec<(String, String)> = hidden(shell()).args(["-lc", "env -0"]).output().ok()
             .map(|o| o.stdout.split(|&b| b == 0).filter_map(|kv| String::from_utf8_lossy(kv).split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
             .unwrap_or_default();
@@ -146,11 +156,12 @@ fn login_env() -> &'static [(String, String)] {
             env.push(("PATH".into(), "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into()));
         }
         // a login shell skips ~/.zshrc, where many people add ~/.local/bin (Claude Code, uv and pipx install there):
-        // add the usual personal tool folders that exist, so Sweepy finds what the person's Terminal finds
+        // add the usual personal tool folders, so Sweepy finds what the person's Terminal finds (even ones made later:
+        // a folder that doesn't exist yet costs nothing in PATH)
         let home = home_dir();
         if let Some((_, path)) = env.iter_mut().find(|(k, _)| k == "PATH") {
             for d in [".local/bin", ".cargo/bin", ".bun/bin", "bin", ".npm-global/bin", ".volta/bin", "go/bin"].map(|d| format!("{home}/{d}")).into_iter().chain(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]) {
-                if !path.split(':').any(|p| p == d) && std::path::Path::new(&d).is_dir() { path.push(':'); path.push_str(&d); }
+                if !path.split(':').any(|p| p == d) { path.push(':'); path.push_str(&d); }
             }
         }
         env
