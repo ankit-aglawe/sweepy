@@ -592,7 +592,9 @@ async function scanAll() {
   if (!todo.length) { pendingAll = true; return pickScanner(); } // nothing can scan these yet (MCP servers need an AI tool)
   if (!APP && todo.some((x) => scannerFor(x).mode !== 'key')) return toast('Claude Code and Codex scans run in the Sweepy Mac app.');
   const ov = $('#progress'), bar = $('#pg-fill'), txt = $('#pg-text'), ttl = $('#pg-title'), stop = $('#pg-stop');
-  scanStop = false; ov.hidden = false; stop.hidden = false; ttl.textContent = 'Scanning for risks…';
+  // say what's being scanned: the card stays up while you move to another page
+  const kinds = [...new Set(todo.map((x) => x.kind))], what = kinds.length === 1 ? { skill: 'skills', mcp: 'MCP servers', plugin: 'plugins', agent: 'agents' }[kinds[0]] || 'add-ons' : 'add-ons';
+  scanStop = false; ov.hidden = false; stop.hidden = false; ttl.textContent = ow(t(`Scanning ${what} for risks…`) || `Scanning ${what} for risks…`);
   let risky = 0, failed = 0, done = 0;
   for (const x of todo) {
     if (scanStop) break;

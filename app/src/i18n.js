@@ -332,4 +332,9 @@ window.I18N = {
   'Scan with SkillSpector': ['Revisar con SkillSpector', 'Vérifier avec SkillSpector', 'Mit SkillSpector prüfen', 'SkillSpectorで確認', '用 SkillSpector 检查', 'SkillSpector로 검사'],
   'Open-source checks from NVIDIA · free, no AI': ['Comprobaciones de código abierto de NVIDIA · gratis, sin IA', 'Vérifications open source de NVIDIA · gratuit, sans IA', 'Open-Source-Prüfungen von NVIDIA · kostenlos, ohne KI', 'NVIDIAのオープンソースのチェック · 無料・AIなし', '来自 NVIDIA 的开源检查 · 免费、不用 AI', 'NVIDIA의 오픈소스 검사 · 무료, AI 없음'],
   'Scan all with SkillSpector': ['Revisar todo con SkillSpector', 'Tout vérifier avec SkillSpector', 'Alle mit SkillSpector prüfen', 'すべてSkillSpectorで確認', '全部用 SkillSpector 检查', '모두 SkillSpector로 검사'],
+  'Scanning skills for risks…': ['Revisando riesgos en skills…', 'Vérification des skills…', 'Prüfe Skills auf Risiken…', 'スキルのリスクを確認中…', '正在检查技能的风险…', '스킬 위험 검사 중…'],
+  'Scanning MCP servers for risks…': ['Revisando riesgos en servidores MCP…', 'Vérification des serveurs MCP…', 'Prüfe MCP-Server auf Risiken…', 'MCPサーバーのリスクを確認中…', '正在检查 MCP 服务器的风险…', 'MCP 서버 위험 검사 중…'],
+  'Scanning plugins for risks…': ['Revisando riesgos en plugins…', 'Vérification des plugins…', 'Prüfe Plugins auf Risiken…', 'プラグインのリスクを確認中…', '正在检查插件的风险…', '플러그인 위험 검사 중…'],
+  'Scanning agents for risks…': ['Revisando riesgos en agentes…', 'Vérification des agents…', 'Prüfe Agenten auf Risiken…', 'エージェントのリスクを確認中…', '正在检查智能体的风险…', '에이전트 위험 검사 중…'],
+  'Scanning add-ons for risks…': ['Revisando riesgos en complementos…', 'Vérification des extensions…', 'Prüfe Add-ons auf Risiken…', 'アドオンのリスクを確認中…', '正在检查扩展的风险…', '애드온 위험 검사 중…'],
 };
