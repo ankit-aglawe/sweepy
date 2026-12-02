@@ -63,6 +63,8 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
 // translations: every string has one entry per language
 {
   const w = {}; new Function('window', fs.readFileSync(new URL('./src/i18n.js', import.meta.url), 'utf8'))(w);
+  const keys = [...fs.readFileSync(new URL('./src/i18n.js', import.meta.url), 'utf8').matchAll(/^  (['"])(.*?)\1: \[/gm)].map((m) => m[2]);
+  assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), [], 'a string listed twice: the later one silently wins');
   for (const [k, v] of Object.entries(w.I18N)) {
     assert.equal(v.length, w.I18N_LANGS.length, `i18n "${k}" needs ${w.I18N_LANGS.length} translations`);
     const n = (k.match(/\{n\}/g) || []).length;
@@ -77,6 +79,15 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
   assert.equal(t('12d ago'), 'vor 12 T.');
   assert.equal(t('PID 42 · up 7d'), 'PID 42 · seit 7 T.');
   assert.equal(t('qwen8b-base model'), null);
+  // SkillSpector's report -> verdict: "do not install" is high risk, findings are some risk, none is safe even if partial
+  const ssVerdict = new Function(src.slice(src.indexOf('const SS_RANK'), src.indexOf('const aiConf')) + '; return ssVerdict;')();
+  const rep = (recommendation, issues, is_complete = true) => ({ risk_assessment: { recommendation, score: 50 }, analysis_completeness: { is_complete }, issues });
+  const hit = (pattern, severity, file) => ({ pattern, severity, location: { file, start_line: 3 } });
+  assert.equal(ssVerdict(rep('DO_NOT_INSTALL', [hit('External Script Fetching', 'HIGH', 'SKILL.md')])).verdict, 'unsafe');
+  assert.equal(ssVerdict(rep('CAUTION', [hit('Sudo', 'MEDIUM', 'a.sh'), hit('Sudo', 'MEDIUM', 'a.sh'), hit('Secrets', 'HIGH', 'b.py')])).reasons[0], 'Secrets · b.py:3', 'worst first');
+  assert.equal(ssVerdict(rep('CAUTION', [hit('Sudo', 'MEDIUM', 'a.sh'), hit('Sudo', 'MEDIUM', 'a.sh')])).reasons[0], 'Sudo (2×) · a.sh:3', 'repeats grouped');
+  const partial = ssVerdict(rep('CAUTION', [], false));
+  assert.equal(partial.verdict, 'safe'); assert.ok(partial.reasons.some((r) => /not checked/.test(r)), 'a partial scan says so');
   console.log(`ok: translations (${Object.keys(w.I18N).length} strings × ${w.I18N_LANGS.length} languages)`);
 }
 
