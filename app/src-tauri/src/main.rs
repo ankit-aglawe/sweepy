@@ -145,6 +145,14 @@ fn login_env() -> &'static [(String, String)] {
             env.retain(|(k, _)| k != "PATH");
             env.push(("PATH".into(), "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into()));
         }
+        // a login shell skips ~/.zshrc, where many people add ~/.local/bin (Claude Code, uv and pipx install there):
+        // add the usual personal tool folders that exist, so Sweepy finds what the person's Terminal finds
+        let home = home_dir();
+        if let Some((_, path)) = env.iter_mut().find(|(k, _)| k == "PATH") {
+            for d in [".local/bin", ".cargo/bin", ".bun/bin", "bin", ".npm-global/bin", ".volta/bin", "go/bin"].map(|d| format!("{home}/{d}")).into_iter().chain(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]) {
+                if !path.split(':').any(|p| p == d) && std::path::Path::new(&d).is_dir() { path.push(':'); path.push_str(&d); }
+            }
+        }
         env
     })
 }
@@ -240,6 +248,8 @@ async fn scanner_status() -> serde_json::Value {
         };
         serde_json::json!({
             "skillspector": actions::which("skillspector", login_path()).is_some(),
+            "uv": actions::which("uv", login_path()).is_some(), // SkillSpector installs with uv
+            "brew": cfg!(target_os = "macos") && actions::which("brew", login_path()).is_some(),
             "claude": ai("claude", &["auth", "status"]),
             "codex": ai("codex", &["login", "status"]),
         })
@@ -481,6 +491,14 @@ mod tests {
         std::fs::remove_dir_all(tmp.unwrap()).unwrap();
         assert!(skillspector_dir(&base.join("gone")).is_err());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    // what Settings shows, from a bare environment like a Finder launch:
+    //   env -i HOME=$HOME USER=$USER cargo test -- --ignored scanner_status_live --nocapture
+    #[test]
+    #[ignore]
+    fn scanner_status_live() {
+        println!("{}", tauri::async_runtime::block_on(super::scanner_status()));
     }
 
     // runs the real SkillSpector when it's installed: cargo test -- --ignored skillspector_live

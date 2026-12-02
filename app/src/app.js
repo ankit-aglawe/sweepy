@@ -1228,8 +1228,12 @@ function settingsView() {
   if (mode === 'key') setTimeout(keyHint);
   if (APP && !(Date.now() - checkST.at < 5000)) { checkST.at = Date.now(); setTimeout(checkST); } // installed or signed in meanwhile
   const note = (t) => row(`<span class="muted">${t}</span>`, '');
+  const cmdRow = (label, cmd) => row(label, `<code class="set-code">${esc(cmd)}</code><button class="btn ghost sm" data-cmd="${esc(cmd)}">Copy</button>`);
+  // uv, the installer SkillSpector uses: Homebrew's when there is one, Astral's own script otherwise, winget on Windows
+  const uvInstall = () => (document.documentElement.classList.contains('windows') ? 'winget install --id=astral-sh.uv -e' : ST.brew ? 'brew install uv' : 'curl -LsSf https://astral.sh/uv/install.sh | sh');
   const ss = !APP ? '' : (SS ? row('SkillSpector by NVIDIA', '<span class="tag green">✓ Installed</span>') + note('Free and no AI: about 70 risk checks run on this computer for skills, plugins and agents. It looks up the names of the packages an add-on uses on osv.dev.')
-    : row('SkillSpector isn’t installed', `<code class="set-code">${esc(SS_INSTALL)}</code><button class="btn ghost sm" data-cmd="${esc(SS_INSTALL)}">Copy</button>`) + note('Run it in Terminal (it needs uv from astral.sh), then open Settings again. Free and no AI: about 70 risk checks on this computer.'));
+    : ST.uv === false ? cmdRow('1. Install uv', uvInstall()) + cmdRow('2. Install SkillSpector', SS_INSTALL) + note('Run both in Terminal, then open Settings again. uv installs Python tools; SkillSpector is free and uses no AI: about 70 risk checks on this computer.')
+    : cmdRow('SkillSpector isn’t installed', SS_INSTALL) + note('Run it in Terminal, then open Settings again. Free and no AI: about 70 risk checks on this computer.'));
   const STATE = { connected: ['green', '✓ Connected'], 'signed-out': ['orange', 'Signed out'], installed: ['', 'Installed'], missing: ['', 'Not installed'] };
   const aiState = SCANNERS().filter(([v]) => ST[v]).map(([v, l]) => { const [c, t] = STATE[ST[v]]; return row(l, `<span class="tag ${c}">${t}</span>${ST[v] === 'signed-out' ? `<code class="set-code">${v === 'claude' ? 'claude' : 'codex login'}</code>` : ''}`); }).join('');
   const seg = (attr, opts, on) => `<div class="seg">${opts.map(([v, l]) => `<button class="seg-btn${on === v ? ' on' : ''}" ${attr}="${v}">${l}</button>`).join('')}</div>`;
