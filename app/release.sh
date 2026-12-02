@@ -32,6 +32,8 @@ UPD='{"bundle":{"createUpdaterArtifacts":true}}'
 
 npm test
 rm -rf "$OUT" && mkdir -p "$OUT"
+# a Sweepy DMG still mounted (an earlier one opened to check it, or a failed build's scratch image) makes the DMG step fail
+hdiutil info | awk '/^image-path/ { p = /Sweepy|rw\.[0-9]+\./ } p && /^\/dev\/disk[0-9]+\t/ { print $1 }' | while read -r d; do hdiutil detach "$d" -force >/dev/null || true; done
 
 echo "== Mac"
 npm run build:cli

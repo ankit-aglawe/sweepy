@@ -29,27 +29,24 @@ const bootReady = () => { document.documentElement.classList.add('ready'); windo
   if (!j) {
     const o = document.getElementById('first-scan');
     // theme and language before app.js loads, so the first screen already looks right
-    let pref = {}; try { pref = { theme: localStorage.getItem('sweepy-theme') || 'system', lang: localStorage.getItem('sweepy-lang') || 'system', seen: localStorage.getItem('sweepy-welcomed') }; } catch {}
+    let pref = {}; try { pref = { theme: localStorage.getItem('sweepy-theme') || 'system', lang: localStorage.getItem('sweepy-lang') || 'system' }; } catch {}
     document.documentElement.dataset.theme = pref.theme === 'system' || !pref.theme ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : pref.theme;
     const li = (window.I18N_LANGS || []).indexOf(pref.lang === 'system' || !pref.lang ? (navigator.language || 'en').slice(0, 2) : pref.lang);
     const tr = (en) => window.osWords((li >= 0 && window.I18N?.[en]?.[li]) || en);
-    // first launch ever: the minute of scanning doubles as the welcome; a button takes you in once the scan is done
-    const first = !pref.seen, go = document.getElementById('fs-go');
-    if (first) {
-      o.classList.add('welcome');
-      const w = document.getElementById('fs-welcome'); w.hidden = false;
-      w.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
-      document.getElementById('fs-fda').hidden = BOOT_LINUX || BOOT_WIN; // Full Disk Access is a Mac thing
-      document.getElementById('fs-fda').addEventListener('click', () => t.core.invoke('open_full_disk_access').catch(() => {}));
-    } else { o.querySelector('h2').textContent = tr('Scanning your Mac…'); }
+    // nothing to show until a scan exists (first launch, or a scan from an older version): the 10-30 s of scanning
+    // doubles as the welcome, never a bare spinner. The app isn't opened early: every page is built from the scan.
+    const go = document.getElementById('fs-go');
+    o.classList.add('welcome');
+    const w = document.getElementById('fs-welcome'); w.hidden = false;
+    w.querySelectorAll('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t); });
+    document.getElementById('fs-fda').hidden = BOOT_LINUX || BOOT_WIN; // Full Disk Access is a Mac thing
+    document.getElementById('fs-fda').addEventListener('click', () => t.core.invoke('open_full_disk_access').catch(() => {}));
     bootReady(); o.hidden = false;
     try { await t.core.invoke('rescan'); j = await t.core.invoke('load_scan'); }
-    catch (e) { o.classList.remove('welcome'); document.getElementById('fs-welcome').hidden = true; o.querySelector('p').textContent = String(e); return; }
-    try { localStorage.setItem('sweepy-welcomed', '1'); } catch {}
-    if (first) { // wait for the person: no screen jumping away on its own
-      go.disabled = false; go.querySelector('[data-t]').textContent = tr('See what I found') + ' →';
-      await new Promise((r) => go.addEventListener('click', r, { once: true }));
-    }
+    catch (e) { o.classList.remove('welcome'); w.hidden = true; o.querySelector('p').textContent = String(e); return; }
+    // wait for the person: no screen jumping away on its own
+    go.disabled = false; go.querySelector('[data-t]').textContent = tr('See what I found') + ' →';
+    await new Promise((r) => go.addEventListener('click', r, { once: true }));
     o.hidden = true;
   }
   window.SCAN = scan || JSON.parse(j);
