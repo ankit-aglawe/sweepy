@@ -91,6 +91,23 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
   console.log(`ok: translations (${Object.keys(w.I18N).length} strings × ${w.I18N_LANGS.length} languages)`);
 }
 
+// Stop ends a process without a rescan: it has to leave every list and the open sheet, or reopening brings it back
+{
+  const body = src.slice(src.indexOf('let openSes = null'), src.indexOf('const sesOpen'));
+  const REG = new Map(), reg = (o) => (REG.set(o.id, o), o), P = (pid, extra) => reg({ id: 'proc-' + pid, pid, rss: 10, ...extra });
+  const procs = [P(1), P(2, { ports: [4740] }), P(3)], forgotten = [procs[2]], S = { ports: [{ pid: 2, port: 4740 }, { pid: 9, port: 53 }] };
+  const leftovers = [reg({ id: 'left-a', name: '2 leftover processes from x', procs: [{ pid: 3, rss: 10 }, { pid: 4, rss: 5 }], action: [{ pid: 3 }, { pid: 4 }] }), reg({ id: 'left-b', procs: [{ pid: 2, rss: 10 }], action: [{ pid: 2 }] })];
+  let drawn = 0, sheet = { open: false, close() { this.open = false; } }, reopened = null;
+  const forgetPids = new Function('procs', 'forgotten', 'S', 'leftovers', 'REG', 'procLine', '$', 'render', 'openItem', body + '; return forgetPids;')(
+    procs, forgotten, S, leftovers, REG, (p) => 'p' + p.pid, (q) => (q === '#inspect' ? sheet : null), () => drawn++, (id) => (reopened = id));
+  forgetPids(new Set([2, 3]));
+  assert.deepEqual(procs.map((p) => p.pid), [1]); assert.equal(forgotten.length, 0); assert.ok(!REG.has('proc-2') && !REG.has('left-b'));
+  assert.deepEqual(S.ports.map((p) => p.pid), [9], 'its ports go too');
+  assert.deepEqual(leftovers.map((l) => [l.id, l.count, l.rss, l.name]), [['left-a', 1, 5, '1 leftover process from x']], 'a leftover keeps what is still running');
+  assert.equal(drawn, 1, 'the page redraws');
+  console.log('ok: a stopped process leaves the lists');
+}
+
 // boot.js, i18n.js and app.js are plain scripts on one page: a top-level name declared in two of them stops the later one loading
 {
   const fs2 = await import('node:fs');

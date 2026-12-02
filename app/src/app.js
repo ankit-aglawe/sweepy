@@ -767,7 +767,26 @@ function openSessions() {
 const RUN_IC = { Tests: '🧪', Servers: '⚡', AI: '🤖', Docker: '🐳', Startup: '🚀', Ports: '🔌' }; // same tab icons as the other pages
 // AI Sessions (Monitor): every AI tool session and what it runs. Open ones first; closed ones and unknown-tool leftovers
 // below with Stop all. A row opens the session's sheet (when it started, folder, each process with its ports and Stop).
-let openSes = null;
+let openSes = null, sheetId = null;
+// Stop on a row or in a sheet ends processes without a rescan (that takes seconds): take them out of what the page shows,
+// or the next list or sheet drawn from the old scan brings them back
+function forgetPids(pids) {
+  if (!pids.size) return;
+  const gone = (p) => pids.has(p.pid);
+  for (const arr of [procs, forgotten]) for (let i = arr.length; i--;) if (gone(arr[i])) REG.delete(arr.splice(i, 1)[0].id);
+  S.ports = S.ports.filter((p) => !gone(p));
+  for (let i = leftovers.length; i--;) {
+    const l = leftovers[i], keep = (l.procs || []).map((p) => !gone(p));
+    if (!keep.includes(true)) { REG.delete(l.id); leftovers.splice(i, 1); continue; }
+    l.procs = l.procs.filter((_, k) => keep[k]); l.action = [].concat(l.action).filter((_, k) => keep[k]);
+    l.count = l.procs.length; l.rss = l.procs.reduce((t, p) => t + p.rss, 0); l.ports = l.procs.flatMap((p) => p.ports || []);
+    l.path = l.procs.map(procLine).join('; '); l.cmd = 'kill ' + l.procs.map((p) => p.pid).join(' '); l.name = l.name.replace(/^\d+ leftover process(es)?/, `${l.count} leftover process${l.count > 1 ? 'es' : ''}`);
+  }
+  openSes = null; // sessions are rebuilt from procs
+  const open = $('#inspect').open && sheetId, sc = $('.content'), y = sc?.scrollTop;
+  render(); if (sc) sc.scrollTop = y; // the list redraws in place
+  if (open) { $('#inspect').close(); sesOpen(); if (REG.has(sheetId)) openItem(sheetId); } // the sheet redraws without them, or closes
+}
 const sesOpen = () => openSes ||= openSessions().map((x) => reg({ id: 'ses-' + (x.s.id || x.s.tool + '-' + x.s.owner), isSession: true, group: 'AI Sessions', tool: x.s.tool,
   session: x.s, owner: x.s.owner, list: x.list, name: x.s.tool + (x.title ? ' · ' + x.title : ''), rss: x.list.reduce((t, p) => t + p.rss, 0), count: x.list.length, ports: x.list.flatMap((p) => p.ports || []) }));
 // a chat's own process (claude, codex…) opens its whole session; the AI tools' own processes (chats, the apps) have no
@@ -786,6 +805,7 @@ function sessionsView() {
     ${card(`Open AI Sessions <small>${open.length}</small>`, rows ? `<ul class="list">${rows}</ul>` : empty('💤', 'No AI tool session is running'), { icon: '💬' })}</div>`;
 }
 function openSession(x) {
+  sheetId = x.id;
   const list = sesList(x), ses = x.session || {}, closed = !ses.alive, unknown = x.tool === 'unknown tool';
   const oldest = Math.max(0, ...list.map((p) => p.secs || 0)), owner = list.find((p) => p.pid === x.owner);
   const started = new Date(new Date(S.scannedAt).getTime() - (owner?.secs || oldest) * 1000);
@@ -959,6 +979,7 @@ function openItem(id) {
 }
 // a running process: what it is, how much memory, how long, why it may be forgotten, and Stop
 function openProc(x) {
+  sheetId = x.id;
   const ses = x.session, facts = [['Memory', fmt(x.rss)], ['Running for', ago(x.secs)], ['Kind', x.kind], ['Started by', ses && `${ses.tool}${ses.alive ? '' : ' (closed)'}${ses.via === 'folder' ? ' · same folder' : ses.via === 'remembered' ? ' · seen by an earlier scan' : ''}`], ['Chat', x.chat || ses?.title], ['Session', ses?.id], ['Folder', x.cwd], ['Worktree', x.worktree], ['Ports', (x.ports || []).map((p) => ':' + p).join(' ')], ['PID', String(x.pid)]].filter(([, v]) => v);
   const why = x.leftover ? ['orange', 'Leftover', ses?.tool === 'unknown tool' ? 'Its parent process has exited, and no AI tool marker says which tool started it. Nothing is using it.' : `The ${ses?.tool} session that started it has ended, so nothing is using it. Stopping it frees its memory${x.ports ? ' and its port' : ''}.`]
     : forgotten.includes(x) ? ['orange', 'Forgotten?', 'It has been running for over a day and isn’t part of an open chat or app. Stopping it frees its memory; start it again if you still need it.']
@@ -1105,6 +1126,8 @@ document.addEventListener('click', (e) => {
     const acts = [].concat(JSON.parse(runBtn.dataset.run)), it = REG.get(runBtn.closest('[data-open]')?.dataset.open) || [...REG.values()].find((x) => JSON.stringify(x.action) === runBtn.dataset.run);
     APP.invoke('run_actions', { actions: acts }).then((res) => { const ok = res.filter((r) => r.ok).length, mem = acts.reduce((t, a, k) => t + (a.kind === 'kill' && res[k]?.ok ? it?.procs?.[k]?.rss ?? (k ? 0 : it?.rss || 0) : 0), 0);
       runBtn.textContent = ok === res.length ? '✓ Done' : ok ? `${ok} of ${res.length}` : 'Failed';
+      // a stopped process (or one whose PID now belongs to something else) is no longer the one the scan saw
+      forgetPids(new Set(acts.filter((a, k) => a.kind === 'kill' && (res[k]?.ok || /different process/.test(res[k]?.output || ''))).map((a) => a.pid)));
       toast(ok ? (mem ? `Stopped · freed ${fmt(mem)} of memory` : res.find((r) => r.output)?.output || 'Done') : res[0]?.output || 'That didn’t work'); });
     return;
   }
