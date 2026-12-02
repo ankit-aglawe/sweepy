@@ -549,7 +549,9 @@ function aiBlock(x) {
     return `<div class="ai-box"><b>Run this in Terminal to check with ${AI_LABEL[conf.mode]}</b><p>It uses your ${conf.mode === 'claude' ? 'Claude' : 'ChatGPT'} plan. ${AI_LABEL[conf.mode]} reads the files and answers right there.</p>
       <pre>${esc(cmd)}</pre><button class="btn yellow" data-cmd="${esc(cmd)}">Copy command</button> <button class="link-btn" data-connect>Use a different scanner</button></div>`;
   }
-  return `<button class="btn ai-btn" data-aicheck="${esc(x.id)}">🛡 Scan for risks</button>${conf ? `<p class="scan-by">Scans with <span>${esc(aiName(conf))}</span>${conf.mode === 'skillspector' ? '' : ' · <button class="link-btn" data-connect>change</button>'}</p>` : ''}`;
+  // SkillSpector named on the button: who checks it is the point. Its name only, never NVIDIA's logo (no trademark rights)
+  if (conf?.mode === 'skillspector') return `<button class="btn ai-btn" data-aicheck="${esc(x.id)}">🛡 Scan with SkillSpector</button><p class="scan-by">Open-source checks from NVIDIA · free, no AI</p>`;
+  return `<button class="btn ai-btn" data-aicheck="${esc(x.id)}">🛡 Scan for risks</button>${conf ? `<p class="scan-by">Scans with <span>${esc(aiName(conf))}</span> · <button class="link-btn" data-connect>change</button></p>` : ''}`;
 }
 // one risk scan: asks the chosen scanner, saves and returns the verdict
 async function scanOne(x, conf) {
