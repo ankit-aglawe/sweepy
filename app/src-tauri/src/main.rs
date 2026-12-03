@@ -277,16 +277,37 @@ async fn skillspector_scan(path: String) -> Result<String, String> {
         let home = home_dir();
         let p = std::path::PathBuf::from(match path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) { Some(rest) => format!("{home}/{rest}"), None => path.clone() });
         let (dir, tmp) = skillspector_dir(&p)?;
-        let out = user_tool("skillspector").map_err(|_| "SkillSpector isn't installed. Settings → Scanner shows how to add it.".to_string())
-            .and_then(|mut c| c.arg("scan").arg(&dir).args(["--no-llm", "--format", "json"]).output().map_err(|e| e.to_string()));
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let (rep, log) = (std::env::temp_dir().join(format!("sweepy-ss-{nanos}.json")), std::env::temp_dir().join(format!("sweepy-ss-{nanos}.log")));
+        let res = skillspector_run(&dir, &rep, &log, SS_LIMIT);
+        let (json, err) = (std::fs::read_to_string(&rep).unwrap_or_default(), std::fs::read_to_string(&log).unwrap_or_default());
+        for f in [&rep, &log] { let _ = std::fs::remove_file(f); }
         if let Some(t) = tmp { let _ = std::fs::remove_dir_all(t); }
-        let out = out?;
-        let json = String::from_utf8_lossy(&out.stdout).into_owned();
+        res?;
         // it exits 1 when it advises against a skill, with a full report: only a missing report is a failure
         if json.trim_start().starts_with('{') { Ok(json) } else {
-            Err(format!("SkillSpector couldn't scan it: {}", String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect::<String>()))
+            Err(format!("SkillSpector couldn't scan it: {}", err.trim().chars().take(300).collect::<String>()))
         }
     }).await
+}
+/// SkillSpector reads every file, so a skill that ships its own node_modules or binaries (gstack: 1.1 GB) takes many
+/// minutes: other people's packages are skipped, and a scan still running after SS_LIMIT is stopped, so "Scan all" moves on.
+/// The report goes to a file, not a pipe, so a big one can't stall it.
+const SS_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
+fn skillspector_run(dir: &std::path::Path, rep: &std::path::Path, log: &std::path::Path, limit: std::time::Duration) -> Result<(), String> {
+    let mut c = user_tool("skillspector").map_err(|_| "SkillSpector isn't installed. Settings → Scanner shows how to add it.".to_string())?;
+    c.arg("scan").arg(dir).args(["--no-llm", "--format", "json", "--output"]).arg(rep);
+    for x in ["node_modules/**", ".git/**", ".venv/**", "venv/**", "__pycache__/**"] { c.args(["--exclude", x]); }
+    let mut child = c.stdout(std::process::Stdio::null()).stderr(std::fs::File::create(log).map_err(|e| e.to_string())?).spawn().map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
+    loop {
+        if child.try_wait().map_err(|e| e.to_string())?.is_some() { return Ok(()) }
+        if start.elapsed() > limit {
+            let _ = child.kill(); let _ = child.wait();
+            return Err(format!("Too big for SkillSpector: still checking files after {} s, so it was stopped. Ask an AI tool for a second opinion instead.", limit.as_secs()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
 }
 /// The folder SkillSpector should scan, and a temporary folder to delete afterwards (for an agent file).
 fn skillspector_dir(p: &std::path::Path) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), String> {
@@ -515,6 +536,17 @@ mod tests {
     // runs the real SkillSpector when it's installed: cargo test -- --ignored skillspector_live
     #[test]
     #[ignore]
+    fn skillspector_stops_at_the_limit() {
+        // a big skill (gstack, 1.1 GB) runs for minutes: the limit stops it and says why
+        let d = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".claude/skills/gstack");
+        let t = std::env::temp_dir();
+        let start = std::time::Instant::now();
+        let err = super::skillspector_run(&d, &t.join("ss-limit.json"), &t.join("ss-limit.log"), std::time::Duration::from_secs(3)).unwrap_err();
+        assert!(err.contains("Too big") && start.elapsed().as_secs() < 10, "{err}");
+        assert!(std::process::Command::new("pgrep").args(["-f", "skillspector scan.*gstack"]).output().unwrap().stdout.is_empty(), "the stopped scan isn't left running");
+    }
+    #[test]
+    #[ignore] // needs SkillSpector installed
     fn skillspector_live() {
         let d = std::env::temp_dir().join(format!("sweepy-ss-live-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();

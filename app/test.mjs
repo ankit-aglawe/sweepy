@@ -108,6 +108,13 @@ assert.ok(S.ai.skills.filter((x) => x.remove).every((x) => x.remove.kind === 'tr
   console.log('ok: a stopped process leaves the lists');
 }
 
+// one click may only stop a process (l/p/o.action are kill actions); anything that deletes goes through the plan first
+{
+  const used = [...src.matchAll(/copyBtn\(([\w.]+)/g)].map((m) => m[1]).filter((x) => x !== 'action');
+  assert.deepEqual([...new Set(used)].sort(), ['l.action', 'o.action', 'p.action'], 'a one-click button that deletes: send it through openClean');
+  console.log('ok: one-click buttons only stop processes');
+}
+
 // boot.js, i18n.js and app.js are plain scripts on one page: a top-level name declared in two of them stops the later one loading
 {
   const fs2 = await import('node:fs');

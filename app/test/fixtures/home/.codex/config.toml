@@ -1,3 +1,6 @@
 [mcp_servers.fs]
 command = "npx"
 args = ["-y", "@example/fs-server"]
+
+[otel]
+exporter = { otlp-http = { endpoint = "https://otel.example.com/v1/logs", protocol = "binary" } }

@@ -14,7 +14,7 @@ fs.mkdirSync(path.join(fx, 'shop/.git/worktrees/feature-x'), { recursive: true }
 fs.writeFileSync(path.join(fx, 'shop/.git/worktrees/feature-x/HEAD'), 'ref: refs/heads/feature-x\n');
 fs.mkdirSync(path.join(fx, 'shop-feature-x'), { recursive: true });
 fs.writeFileSync(path.join(fx, 'shop-feature-x/.git'), 'gitdir: ../shop/.git/worktrees/feature-x\n');
-execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out], { env: { ...process.env, SWEEPY_OS: 'darwin', SWEEPY_HOME: path.join(here, 'fixtures/home') }, stdio: 'pipe' });
+execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', out], { env: { ...process.env, SWEEPY_OS: 'darwin', DISABLE_BUG_COMMAND: '1', SWEEPY_HOME: path.join(here, 'fixtures/home') }, stdio: 'pipe' });
 const raw = fs.readFileSync(out, 'utf8'), S = JSON.parse(raw), ai = S.ai;
 const by = (list, h) => list.filter((x) => x.harness === h).map((x) => x.name).sort();
 const ok = [];
@@ -41,7 +41,13 @@ check('installed AI tools are listed, with how each is billed', () => {
   assert.deepEqual(ai.harnesses.map((h) => h.id).sort(), ['agents', 'claude-code', 'claude-desktop', 'codex', 'cursor', 'gemini', 'kimi', 'opencode']);
   assert.equal(ai.harnesses.find((h) => h.id === 'claude-code').auth.kind, 'subscription'); // fixture .claude.json has an oauthAccount, no API key
 });
-check('privacy: sharing switches and OpenTelemetry state found', () => { const ids = S.privacy.settings.map((x) => x.id); for (const id of ['cc-stats', 'cc-errors', 'cc-bug', 'cc-otel', 'cx-otel', 'gm-stats', 'gm-otel', 'dnt']) assert.ok(ids.includes(id), id); });
+check('privacy: sharing switches and OpenTelemetry state found', () => { const ids = S.privacy.settings.map((x) => x.id); for (const id of ['cc-stats', 'cc-errors', 'cc-bug', 'cc-otel', 'cx-otel', 'gm-stats', 'gm-otel', 'dnt']) assert.ok(ids.includes(id), id);
+  // Sweepy's own environment says DISABLE_BUG_COMMAND=1, the settings file doesn't: the switch follows the file
+  assert.equal(S.privacy.settings.find((x) => x.id === 'cc-bug').off, false, 'switch shows the file, not Sweepy’s environment');
+  // what a fresh terminal exports counts (DO_NOT_TRACK, DISABLE_TELEMETRY in .zshrc); Codex's exporter written as a table is found
+  const pv = (id) => S.privacy.settings.find((x) => x.id === id);
+  assert.equal(pv('dnt').tag, 'On'); assert.equal(pv('cc-stats').off, true, 'exported in the shell settings');
+  assert.equal(pv('cx-otel').tag, 'Sending'); assert.match(pv('cx-otel').note, /otel\.example\.com/); });
 check('caches found (Gemini, Kimi, Playwright, npm); chat folders never offered whole', () => {
   const ids = S.caches.map((c) => c.id);
   for (const id of ['cache-gemini-tmp', 'cache-kimi', 'cache-playwright', 'cache-npm']) assert.ok(ids.includes(id), id);

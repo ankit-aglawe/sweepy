@@ -47,7 +47,7 @@ const run = (cmd, args, timeout = 8000) => {
   const fake = FIXTURE && Object.keys(FAKE).find((k) => [cmd, ...args].join(' ').startsWith(k));
   if (fake) return FAKE[fake].replace(/~\//g, H + '/');
   if (WIN && cmd === 'find') return jsFind(args);
-  if (FIXTURE && ['docker', 'ps', 'lsof', 'ss', 'ollama', SH, 'plutil', 'sysctl', 'memory_pressure', 'colima', 'systemctl', 'journalctl'].includes(cmd)) return null; // test mode: only the pretend home
+  if (FIXTURE && ['docker', 'ps', 'lsof', 'ss', 'ollama', SH, '/usr/bin/env', 'plutil', 'sysctl', 'memory_pressure', 'colima', 'systemctl', 'journalctl'].includes(cmd)) return null; // test mode: only the pretend home
   try { return execFileSync(cmd, args, { timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6, env: { ...process.env, LC_ALL: 'C' } }); }
   catch { return null; }
 };
@@ -200,6 +200,15 @@ const KNOWN_HOSTS = [
   ['registry.npmjs.org', 'npm', 'package downloads (MCP servers, tools)', 'other'], ['huggingface.co', 'Hugging Face', 'model downloads', 'other'], ['registry.ollama.ai', 'Ollama', 'model downloads', 'other'],
 ];
 const AI_PROC = /^(claude|codex|cursor|chatgpt|ollama|gemini|windsurf|opencode|goose|kimi|copilot|lm studio|zed|cline|aider)/i;
+// The environment a terminal you open would have (your shell's startup files, .zshrc too), started clean: Sweepy's own
+// environment is whatever launched it (the Dock, or a terminal or AI tool with its own variables), so it says little.
+// Windows keeps these variables in the registry, which every program inherits.
+function shellEnv() {
+  if (WIN) return process.env;
+  const out = run('/usr/bin/env', ['-i', `HOME=${H}`, `USER=${os.userInfo().username}`, `SHELL=${SH}`, 'TERM=dumb', 'PATH=/usr/bin:/bin:/usr/sbin:/sbin', SH, '-ilc', 'echo __SWEEPY_ENV__; env'], 8000) || '';
+  const i = out.lastIndexOf('__SWEEPY_ENV__\n');
+  return i < 0 ? {} : Object.fromEntries(out.slice(i + 15).split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+}
 async function privacy() {
   const conns = WIN ? (() => { // the same lines the app parses: "<command> <pid> ->ip:port"
     const names = winNames(), lines = netstat().filter(connected).map(([, , to, pid]) => `${(names.get(pid) || '?').replace(/ /g, '\\x20')} ${pid} ->${to}`);
@@ -233,11 +242,12 @@ async function privacy() {
     }));
   }
   const settings = [];
-  const env = process.env, on = (v) => !!v && v !== '0' && v !== 'false';
+  const env = shellEnv(), on = (v) => !!v && v !== '0' && v !== 'false';
   const txt = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
   const flatGet = (t, key) => (t?.match(new RegExp(`"${key.replace(/\./g, '\\.')}"\\s*:\\s*"?([\\w-]+)`)) || [])[1];
   const add = (x) => settings.push(x);
   if (exists(L('.claude'))) {
+    // off in Claude Code's settings file, or exported in your shell settings (never Sweepy's own environment, see shellEnv)
     const ce = { ...(readJSON(L('.claude/settings.json'))?.env || {}) }, all = on(ce.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC) || on(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC);
     const cc = (id, label, note, key) => add({ id, tool: 'Claude Code', icon: 'claudecode', label, note, kind: 'json', file: '~/.claude/settings.json', path: ['env', key], offValue: '1', off: all || on(ce[key]) || on(env[key]) });
     cc('cc-stats', 'Usage stats', 'How you use it (not your chats), sent to Statsig and Datadog for Anthropic.', 'DISABLE_TELEMETRY');
@@ -248,9 +258,11 @@ async function privacy() {
       note: otel ? `Sends a copy of your activity to ${ce.OTEL_EXPORTER_OTLP_ENDPOINT || env.OTEL_EXPORTER_OTLP_ENDPOINT || 'a monitoring server set in your settings'}.` : 'Not set up: no copy of your activity goes to a monitoring server.' });
   }
   if (exists(L('.codex'))) {
-    const t = txt(L('.codex/config.toml')) || '', ex = (t.match(/\[otel\][^[]*?exporter\s*=\s*"?([^"\n{]+)/) || [])[1]?.trim();
-    add({ id: 'cx-otel', tool: 'Codex', icon: 'codex', label: 'OpenTelemetry export', kind: 'info', off: !ex || ex === 'none', tag: ex && ex !== 'none' ? 'Sending' : 'Not set up', good: !ex || ex === 'none',
-      note: ex && ex !== 'none' ? `Sends a copy of your activity to ${ex} (set in ~/.codex/config.toml).` : 'Not set up: no copy of your activity goes to a monitoring server.' });
+    // [otel] exporter = "none", or a table: exporter = { otlp-http = { endpoint = "https://…" } }
+    const raw = ((txt(L('.codex/config.toml')) || '').match(/\[otel\][^[]*?exporter\s*=\s*([^\n]+)/) || [])[1]?.trim() || '';
+    const ex = raw.startsWith('{') ? raw.match(/[\w-]+/)?.[0] : raw.replace(/["']/g, '').split(/\s|#/)[0], to = raw.match(/endpoint\s*=\s*"([^"]+)"/)?.[1] || ex, sending = !!ex && ex !== 'none';
+    add({ id: 'cx-otel', tool: 'Codex', icon: 'codex', label: 'OpenTelemetry export', kind: 'info', off: !sending, tag: sending ? 'Sending' : 'Not set up', good: !sending,
+      note: sending ? `Sends a copy of your activity to ${to} (set in ~/.codex/config.toml).` : 'Not set up: no copy of your activity goes to a monitoring server.' });
   }
   if (exists(L('.gemini'))) {
     const g = readJSON(L('.gemini/settings.json')) || {}, v = g.privacy?.usageStatisticsEnabled ?? g.usageStatisticsEnabled, t = g.telemetry || {};

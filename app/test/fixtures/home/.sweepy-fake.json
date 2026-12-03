@@ -9,5 +9,6 @@
    "owner": "7000 Sun Nov 22 17:00:00 2026"
   }
  },
- "lsof -a -d cwd": "p4100\nn~/Desktop/shop\np5100\nn~/Desktop/blog\n"
+ "lsof -a -d cwd": "p4100\nn~/Desktop/shop\np5100\nn~/Desktop/blog\n",
+ "/usr/bin/env -i": "__SWEEPY_ENV__\nDO_NOT_TRACK=1\nDISABLE_TELEMETRY=1\n"
 }
