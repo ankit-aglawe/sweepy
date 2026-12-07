@@ -695,7 +695,7 @@ pre ::selection{background:#44475a}
 .alert{display:flex;align-items:center;gap:14px;margin-bottom:20px;padding:12px 12px 12px 14px;border-radius:20px}
 .alert>div{flex:1;min-width:0}
 .alert-ic{--c:var(--orange);width:42px;height:42px;border-radius:13px;flex:none;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
-.alert.red .alert-ic{--c:var(--red)}
+.alert.red .alert-ic{--c:var(--red)}.alert.blue .alert-ic{--c:var(--purple)}
 .alert b{display:block;font-size:14.5px;font-weight:600}
 .alert p{margin:2px 0 0;color:var(--muted);font-size:13px;max-width:80ch}
 .alert .btn.sm{height:38px;padding:0 18px;font-size:13px;flex:none}

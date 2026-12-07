@@ -4,6 +4,7 @@
 mod actions;
 mod aikey;
 mod privacy;
+mod watch;
 
 use actions::Action;
 use serde::Serialize;
@@ -427,6 +428,47 @@ async fn connections() -> Result<String, String> {
     }).await
 }
 
+/// Settings → Low disk warning: whether it's on, and free space right now.
+#[tauri::command]
+async fn disk_watch(app: tauri::AppHandle) -> serde_json::Value {
+    blocking(move || {
+        let p = watch::prefs(&app);
+        let (free, total) = watch::space().unwrap_or((0, 0));
+        serde_json::json!({ "on": p.on, "login": p.login, "free": free, "total": total, "low": watch::LOW })
+    }).await
+}
+/// Turn the warning (and starting at login) on or off. Not async: the tray icon is made on the main thread.
+#[tauri::command]
+fn set_disk_watch(app: tauri::AppHandle, on: bool, login: bool, words: std::collections::HashMap<String, String>) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let p = watch::Prefs { on, login: on && login, words };
+    watch::save(&app, &p)?;
+    let auto = app.autolaunch();
+    if p.login { auto.enable().map_err(|e| e.to_string())?; } else if auto.is_enabled().unwrap_or(false) { auto.disable().map_err(|e| e.to_string())?; }
+    watch::tray(&app, on).map_err(|e| e.to_string())
+}
+
+/// Show the window, making it first if it was closed (or never opened: a start at login runs with no window).
+fn open_main(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); return }
+    let Some(conf) = app.config().app.windows.first().cloned() else { return };
+    let Ok(w) = tauri::WebviewWindowBuilder::from_config(app, &conf).and_then(|b| b.build()) else { return };
+    // a screen smaller than the window (a small laptop, a VM): each side that doesn't fit becomes 92% of the free area, centred
+    if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) {
+        let a = m.work_area().size;
+        let fit = |want: u32, have: u32| if want > have { (have as f64 * 0.92) as u32 } else { want };
+        if s.width > a.width || s.height > a.height {
+            let _ = w.set_size(tauri::PhysicalSize::new(fit(s.width, a.width), fit(s.height, a.height)));
+            let _ = w.center();
+        }
+    }
+    // the window starts hidden and the page shows it once it has its theme and has drawn (boot.js / app.js),
+    // so it never flashes white. If the page never gets that far, show it anyway.
+    std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(2)); let _ = w.show(); let _ = w.set_focus(); });
+}
+
 /// `sweepy clean` in Terminal runs the app binary as `Sweepy --run-actions` with the chosen actions on stdin,
 /// so the CLI uses exactly the app's checks. The scan is the one the app keeps (the CLI writes it there).
 fn run_actions_headless() -> ! {
@@ -477,31 +519,37 @@ fn main() {
     }
     let builder = tauri::Builder::default();
     #[cfg(any(target_os = "linux", target_os = "windows"))] // must come first: a second launch hands over to the open window and quits
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
-    }));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app)));
+    // started at login (`--background`): no window until it's opened from the menu bar / tray
+    let background = args.iter().any(|a| a == "--background");
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // the window starts hidden (tauri.conf.json) and the page shows it once it has its theme and has drawn
-        // (boot.js / app.js), so it never flashes white. If the page never gets that far, show it anyway.
-        .setup(|app| {
-            if let Some(w) = app.get_webview_window("main") {
-                // a screen smaller than the window (a small laptop, a VM): each side that doesn't fit becomes 92% of the free area, centred
-                if let (Ok(Some(m)), Ok(s)) = (w.current_monitor(), w.outer_size()) {
-                    let a = m.work_area().size;
-                    let fit = |want: u32, have: u32| if want > have { (have as f64 * 0.92) as u32 } else { want };
-                    if s.width > a.width || s.height > a.height {
-                        let _ = w.set_size(tauri::PhysicalSize::new(fit(s.width, a.width), fit(s.height, a.height)));
-                        let _ = w.center();
-                    }
-                }
-                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(2)); let _ = w.show(); });
-            }
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--background"])))
+        .setup(move |app| {
+            let h = app.handle();
+            let on = watch::prefs(h).on;
+            if !background || !on { open_main(h); }
+            #[cfg(target_os = "macos")]
+            if background && on { let _ = h.set_activation_policy(tauri::ActivationPolicy::Accessory); }
+            if on { if let Err(e) = watch::tray(h, true) { eprintln!("tray: {e}"); } }
+            watch::start(h.clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, scanner_status, skillspector_scan, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, ai_key_models, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install])
-        .run(tauri::generate_context!())
-        .expect("error while running Sweepy");
+        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, scanner_status, skillspector_scan, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, ai_key_models, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install, disk_watch, set_disk_watch])
+        .build(tauri::generate_context!())
+        .expect("error while running Sweepy")
+        .run(|app, event| match event {
+            // the window closed while the low-disk warning is on: keep running in the menu bar / tray (Quit there ends it)
+            tauri::RunEvent::ExitRequested { code: None, api, .. } if watch::prefs(app).on => {
+                api.prevent_exit();
+                #[cfg(target_os = "macos")]
+                let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => open_main(app), // Dock icon, Spotlight or Launchpad with no window open
+            _ => {}
+        });
 }
 
 #[cfg(test)]

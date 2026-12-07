@@ -80,6 +80,7 @@ const ICON = {
   plugins: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
   agents: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
   arrow: '<path d="M7 17 17 7M8 7h9v9"/>',
+  bell: '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -154,8 +155,8 @@ const sz = (x) => (x.frees === 'unknown' ? 'up to ' : '') + fmt(x.bytes); // a V
 const bulkTicks = (root) => [...root.querySelectorAll('.tick[data-id]')].filter((t) => !perm(REG.get(t.dataset.id)));
 const safeTotal = cleanables.filter(smartSafe).reduce((a, x) => a + x.bytes, 0);
 const allTotal = cleanables.filter((x) => !x.subsetOf).reduce((a, x) => a + x.bytes, 0); // old-log items are inside their folder's size
-const ALERT_IC = { // Lucide: triangle-alert, activity, key-round
-  warn: svg('warn', 20), pulse: svg('processes', 20), key: svg('key', 20) };
+const ALERT_IC = { // Lucide: triangle-alert, activity, key-round, bell
+  bell: svg('bell', 20), warn: svg('warn', 20), pulse: svg('processes', 20), key: svg('key', 20) };
 const AI_GROUPS = ['Claude', 'Codex', 'Gemini', 'Models', 'Kimi', 'OpenCode', 'Cline', 'Continue', 'Goose', 'Aider', 'Chat Apps'];
 const mcpDupes = (() => { const c = {}; S.ai.mcp.forEach((m) => (c[m.name] = (c[m.name] || 0) + 1)); return c; })();
 // which AI tool session started a process: open (with its chat), closed (a leftover), or unknown tool
@@ -278,7 +279,10 @@ function home() {
     kit: card('AI Toolkit', toolkit, { cls: 'a-kit', icon: svg('ai'), end: `<a class="arrow" href="#skills" aria-label="Open AI tools">${svg('arrow')}</a>` }),
     space: card(`Space by Type <small>of ${fmt(allTotal)} found</small>`, bars, { cls: 'a-space', icon: svg('projects') }) };
   const shown = CARDS.filter(([id]) => !hidden.has(id));
-  return `${alert}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
+  const offer = !alert && APP && DW && !DW.on && !dwAsked() ? `<section class="card alert blue"><span class="alert-ic">${ALERT_IC.bell}</span>
+      <div><b>Want a heads-up when disk space runs low?</b><p>Sweepy can check in the background and send one notification when less than 10 GB is free.</p></div>
+      <button class="btn yellow sm" data-dw-offer="on">Turn on</button><button class="btn ghost sm" data-dw-offer="off">No thanks</button></section>` : '';
+  return `${alert || offer}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
 }
 
 function docker() {
@@ -1278,6 +1282,9 @@ function settingsView() {
     ${group('For AI agents', [['claude-code', 'claude', 'Claude Code'], ['codex', 'codex', 'Codex']].filter(([h]) => hasHarness(h) || !APP).map(([h, t, l]) => row(l, sweepyIn(h) ? '<span class="tag green">✓ Added</span>' : APP ? `<button class="btn ghost sm" data-agent="${t}">Add Sweepy</button>` : `<button class="btn ghost sm" data-cmd="${esc(`${t} mcp add sweepy -- ${shq(CLI)} mcp`)}">Copy command</button>`)).join('')
       + row('Other apps', `<button class="btn ghost sm" data-cmd="${esc(JSON.stringify({ mcpServers: { sweepy: { command: CLI, args: ['mcp'] } } }, null, 2))}">Copy MCP config</button>`))}
     ${group('For you', row('Terminal', `<code class="set-code">sweepy scan</code><button class="btn ghost sm" data-cmd="${esc(document.documentElement.classList.contains('windows') ? `Add-Content $PROFILE 'Set-Alias sweepy "${CLI.replace(/["'`$]/g, '')}"'` : `echo "alias sweepy='\\"${CLI.replace(/["'$`\\]/g, '')}\\"'" >> ~/.zshrc`)}">Copy setup</button>`))}
+    ${APP && DW ? group('Low disk warning', row('Warn me when disk space is low', seg('data-dw', [['on', 'On'], ['off', 'Off']], DW.on ? 'on' : 'off'))
+      + (DW.on ? row('Start Sweepy when I log in', seg('data-dw-login', [['on', 'On'], ['off', 'Off']], DW.login ? 'on' : 'off')) : '')
+      + note(`${fmt(DW.free)} free now. Sweepy checks every 30 minutes and sends one notification when less than 10 GB is free. While this is on, it stays in the menu bar after you close the window.`)) : ''}
     ${APP ? group('Updates', row('Check for updates', seg('data-upd', [['on', 'On'], ['off', 'Off']], updPref())) + (UPD ? row(`Sweepy ${esc(UPD)} is ready`, '<button class="btn yellow sm" data-set="update">Update and restart</button>') : '')) : ''}
     ${group('About', row('Welcome', '<button class="btn ghost sm" data-set="welcome">Show again</button>') + row('Version', APP_VER || 'Website demo') + row('Last scan', `${new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}${APP ? ' <button class="link-btn" data-set="rescan">Scan again</button>' : ''}`))}
   </section>`;
@@ -1296,6 +1303,18 @@ function showWelcome() {
 // updates: one quiet check of sweepy.sh a few seconds after launch (the only call Sweepy makes on its own; can be turned off)
 let UPD = null;
 let APP_VER = ''; window.__TAURI__?.app?.getVersion?.().then((v) => { APP_VER = v; if (current === 'settings') render(); }, () => {}); // from tauri.conf.json, the one place it's set
+// low-disk warning (watch.rs): its state comes from the app; the notification and tray menu get this page's language
+let DW = null;
+const dwAsked = () => { try { return !!localStorage.getItem('sweepy-dw-asked'); } catch { return true; } };
+const loadDW = () => APP?.invoke('disk_watch').then((d) => { DW = d; if (current === 'settings' || current === 'home') render(); }, () => {});
+loadDW();
+async function setDW(on, login) {
+  const w = (s) => ow(t(s) || s);
+  const words = { title: w('Disk space is low'), body: w('Only {n} left. Open Sweepy to see what you can clear.'), free: w('{n} free'), open: w('Open Sweepy'), quit: w('Quit Sweepy') };
+  try { localStorage.setItem('sweepy-dw-asked', '1'); } catch {}
+  try { await APP.invoke('set_disk_watch', { on, login, words }); if (on && !DW?.on) toast('Low disk warning is on'); } catch (err) { toast(String(err).slice(0, 140)); }
+  await loadDW(); render();
+}
 const updPref = () => { try { return localStorage.getItem('sweepy-updates') || 'on'; } catch { return 'on'; } };
 function checkUpdate() { if (!APP || updPref() === 'off') return; APP.invoke('update_check').then((v) => { if (!v) return; UPD = v; toast(`Sweepy ${v} is ready. Settings → Update`); if (current === 'settings') render(); }, () => {}); }
 setTimeout(checkUpdate, 5000);
@@ -1322,6 +1341,12 @@ $('#settings').addEventListener('click', openSettings);
 document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); openSettings(); } });
 $('#view').addEventListener('change', (e) => { if (e.target.id === 'lang') { try { localStorage.setItem('sweepy-lang', e.target.value); } catch {} location.reload(); return; } if (e.target.id === 'ai-provider') { keyProv = e.target.value; render(); } if (e.target.id === 'ai-base') keyHint(); });
 $('#view').addEventListener('click', async (e) => {
+  const dw = e.target.closest('[data-dw],[data-dw-login],[data-dw-offer]');
+  if (dw) {
+    if (dw.dataset.dwOffer === 'off') { try { localStorage.setItem('sweepy-dw-asked', '1'); } catch {} return render(); }
+    const on = dw.dataset.dw ? dw.dataset.dw === 'on' : dw.dataset.dwOffer ? true : DW.on, login = dw.dataset.dwLogin ? dw.dataset.dwLogin === 'on' : !!DW?.login;
+    return setDW(on, login);
+  }
   const up = e.target.closest('[data-upd]');
   if (up) { try { localStorage.setItem('sweepy-updates', up.dataset.upd); } catch {} if (up.dataset.upd === 'on') checkUpdate(); return render(); }
   const th = e.target.closest('[data-theme-set]');

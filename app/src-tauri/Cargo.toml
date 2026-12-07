@@ -7,12 +7,15 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] } # tray: the low-disk warning keeps a menu bar / tray icon
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] } # keep key order when editing settings files
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] } # Linux: the desktop keyring (GNOME Keyring / KWallet)
 trash = "5"
 tauri-plugin-updater = "2"  # signed updates from sweepy.sh; checked and installed from Rust (no page access)
+tauri-plugin-notification = "2" # the low-disk warning (watch.rs)
+tauri-plugin-autostart = "2"    # optional start at login for it, with --background
+fs4 = "0.13"                    # free space on the home disk (statvfs / GetDiskFreeSpaceEx)
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = "2" # opening Sweepy again shows the open window (macOS does this itself)
