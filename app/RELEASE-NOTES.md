@@ -29,3 +29,4 @@ Mac and Windows update themselves from this page (every update is signed). On Li
 
 - `sweepy` command for the terminal: scan, list, plan, clean, stop
 - MCP server for Claude Code, Codex and other agents (read-only: agents plan, you clean)
+- Low disk warning (off until you turn it on in Settings): one notification when free space drops under 10 GB, and a menu bar / tray icon while it's on
