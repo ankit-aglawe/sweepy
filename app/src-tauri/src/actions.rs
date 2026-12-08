@@ -34,7 +34,7 @@ pub enum Action {
 
 const KINDS: &[&str] = &["delete", "trash", "prune", "kill", "tool", "startup", "reveal", "admin"];
 /// The only programs a Tool action may start.
-const TOOLS: &[&str] = &["npm", "npx", "pnpm", "bun", "yarn", "pip", "uv", "conda", "brew", "xcrun", "docker", "ollama", "claude", "codex", "osascript", "colima", "git", "go", "mysql"];
+const TOOLS: &[&str] = &["npm", "npx", "pnpm", "bun", "yarn", "pip", "uv", "conda", "brew", "xcrun", "docker", "ollama", "claude", "codex", "pi", "osascript", "colima", "git", "go", "mysql"];
 /// Folders directly in the home folder that are never deleted whole.
 const KEEP: &[&str] = &["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Applications", "Developer", "Videos", "Templates", "snap", "AppData", ".ssh", ".gnupg", ".config", ".local"];
 const LINUX: bool = cfg!(target_os = "linux");

@@ -29,6 +29,7 @@ check('Gemini CLI MCP', () => assert.deepEqual(by(ai.mcp, 'gemini'), ['gem-tool'
 check('Cursor MCP', () => assert.deepEqual(by(ai.mcp, 'cursor'), ['cursor-db']));
 check('Kimi MCP', () => assert.deepEqual(by(ai.mcp, 'kimi'), ['kimi-search']));
 check('OpenCode MCP', () => assert.deepEqual(by(ai.mcp, 'opencode'), ['oc-files']));
+check('Pi MCP, removed with pi', () => { assert.deepEqual(by(ai.mcp, 'pi'), ['pi-notes']); assert.deepEqual(ai.mcp.find((m) => m.name === 'pi-notes').remove.args, ['mcp', 'remove', 'pi-notes']); assert.ok(ai.harnesses.some((h) => h.id === 'pi')); });
 check('plugin with hooks', () => { const p = ai.plugins.find((x) => x.name === 'demo-plugin'); assert.ok(p && p.parts.hooks && p.level === 'review'); });
 check('agents and commands', () => { assert.deepEqual(ai.agents.map((a) => a.name), ['reviewer']); assert.deepEqual(ai.commands.map((c) => c.name), ['ship']); });
 check('risky script flagged', () => assert.equal(ai.skills.find((x) => x.name === 'danger-zone').level, 'risky'));
@@ -38,7 +39,7 @@ check('unencrypted http flagged risky', () => assert.equal(ai.mcp.find((m) => m.
 check('unpinned npx flagged', () => assert.ok(ai.mcp.find((m) => m.name === 'github').flags.some((f) => /not pinned/.test(f.text))));
 check('secret value never stored', () => assert.ok(!/ghp_x{20}/.test(raw)));
 check('installed AI tools are listed, with how each is billed', () => {
-  assert.deepEqual(ai.harnesses.map((h) => h.id).sort(), ['agents', 'claude-code', 'claude-desktop', 'codex', 'cursor', 'gemini', 'kimi', 'opencode']);
+  assert.deepEqual(ai.harnesses.map((h) => h.id).sort(), ['agents', 'claude-code', 'claude-desktop', 'codex', 'cursor', 'gemini', 'kimi', 'opencode', 'pi']);
   assert.equal(ai.harnesses.find((h) => h.id === 'claude-code').auth.kind, 'subscription'); // fixture .claude.json has an oauthAccount, no API key
 });
 check('privacy: sharing switches and OpenTelemetry state found', () => { const ids = S.privacy.settings.map((x) => x.id); for (const id of ['cc-stats', 'cc-errors', 'cc-bug', 'cc-otel', 'cx-otel', 'gm-stats', 'gm-otel', 'dnt']) assert.ok(ids.includes(id), id);

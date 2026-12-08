@@ -81,7 +81,7 @@ fn cli_path_now() -> Result<String, String> {
     sweepy_cli().map(|p| p.to_string_lossy().into_owned())
 }
 
-/// Settings "For agents": add Sweepy's read-only MCP server to Claude Code or Codex.
+/// Settings "For agents": add Sweepy's read-only MCP server to Claude Code, Codex or Pi.
 /// Fixed command lines; the only argument is the bundled script's path.
 #[tauri::command]
 async fn agent_add(tool: String) -> Result<(), String> {
@@ -89,7 +89,7 @@ async fn agent_add(tool: String) -> Result<(), String> {
         let cli = cli_path_now()?;
         let (remove, add): (Vec<&str>, Vec<&str>) = match tool.as_str() {
             "claude" => (vec!["mcp", "remove", "--scope", "user", "sweepy"], vec!["mcp", "add", "--scope", "user", "sweepy", "--", &cli, "mcp"]),
-            "codex" => (vec!["mcp", "remove", "sweepy"], vec!["mcp", "add", "sweepy", "--", &cli, "mcp"]),
+            "codex" | "pi" => (vec!["mcp", "remove", "sweepy"], vec!["mcp", "add", "sweepy", "--", &cli, "mcp"]),
             _ => return Err("Unknown app".into()),
         };
         let _ = user_tool(&tool)?.args(&remove).output(); // not added yet is fine
@@ -98,7 +98,7 @@ async fn agent_add(tool: String) -> Result<(), String> {
     }).await
 }
 
-/// `claude` or `codex` from the person's login PATH, with their login environment (keys, node, …),
+/// `claude`, `codex` or `pi` from the person's login PATH, with their login environment (keys, node, …),
 /// started directly: no login shell per call, which can take a second or two with a big profile.
 fn user_tool(bin: &str) -> Result<Command, String> {
     let exe = actions::which(bin, login_path()).ok_or_else(|| format!("{bin} isn't installed"))?;

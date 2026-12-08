@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "pi-notes": {
+      "command": "uvx",
+      "args": [
+        "pi-notes-mcp==1.0.0"
+      ]
+    }
+  }
+}

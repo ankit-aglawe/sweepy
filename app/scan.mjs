@@ -889,6 +889,7 @@ addMcp(gem?.mcpServers, 'gemini', 'Global');
 addMcp(readJSON(L('Library/Application Support/Code/User/mcp.json'))?.servers, 'vscode', 'User');
 addMcp(readJSON(L('.kimi/mcp.json'))?.mcpServers, 'kimi', 'Global');
 addMcp(readJSON(L('.config/goose/mcp.json'))?.mcpServers, 'goose', 'Global');
+addMcp(readJSON(L('.pi/agent/mcp.json'))?.mcpServers, 'pi', 'Global');
 { // OpenCode: "mcp": { name: { type, command: [...], url } }
   const oc = readJSON(L('.config/opencode/opencode.json'))?.mcp || {};
   addMcp(Object.fromEntries(Object.entries(oc).map(([k, v]) => [k, { ...v, type: v.type === 'remote' ? 'http' : 'stdio', command: Array.isArray(v.command) ? v.command[0] : v.command, args: Array.isArray(v.command) ? v.command.slice(1) : v.args }])), 'opencode', 'Global');
@@ -931,6 +932,7 @@ const HARNESS = [
   ['kimi', 'Kimi CLI', '🌙', exists(L('.kimi')), auth('unknown', '')],
   ['opencode', 'OpenCode', '⌘', exists(L('.config/opencode')) || exists(L('.local/share/opencode')), auth('unknown', '')],
   ['goose', 'Goose', '🪿', exists(L('.config/goose')), auth('unknown', '')],
+  ['pi', 'Pi', 'π', exists(L('.pi/agent')), auth('unknown', '')],
   ['amp', 'Amp', '⚡', exists(L('.local/share/amp')) || exists(L('.config/amp')), auth('unknown', '')],
   ['agents', 'Shared skills', '◆', exists(L('.agents/skills')), auth('unknown', '')],
 ];
@@ -948,7 +950,7 @@ ai.ollama = (run('ollama', ['list'], 5000) || '').split('\n').slice(1).filter(Bo
 // how to remove each AI add-on, and how to show it in Finder (typed actions, see `del`/`tool` above)
 for (const x of [...ai.skills, ...ai.mcp, ...ai.plugins, ...ai.agents, ...ai.commands]) {
   const abs = x.path ? x.path.replace(/^~/, H) : null;
-  x.remove = x.kind === 'mcp' ? (x.harness === 'claude-code' ? tool('claude', x.cwd ? ['mcp', 'remove', x.name] : ['mcp', 'remove', x.name, '-s', 'user'], x.cwd) : x.harness === 'codex' ? tool('codex', ['mcp', 'remove', x.name]) : null)
+  x.remove = x.kind === 'mcp' ? (x.harness === 'claude-code' ? tool('claude', x.cwd ? ['mcp', 'remove', x.name] : ['mcp', 'remove', x.name, '-s', 'user'], x.cwd) : ['codex', 'pi'].includes(x.harness) ? tool(x.harness, ['mcp', 'remove', x.name]) : null)
     : x.kind === 'plugin' ? tool('claude', ['plugin', 'uninstall', `${x.name}@${x.source}`])
     : String(x.source).startsWith('Plugin') ? null : abs ? toTrash(abs) : null; // your own skills/agents: to the Trash
   x.removeCmd = show(x.remove);
