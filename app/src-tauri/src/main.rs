@@ -507,9 +507,10 @@ fn main() {
         set_privacy_headless(&args[2], &args[3]);
     }
     // Linux installs this app as /usr/bin/sweepy, so `sweepy …` typed in a terminal lands here: hand it to the CLI next to it.
-    // The app menu starts it with no arguments and no terminal, so that still opens the window.
+    // The app menu starts it with no arguments and no terminal, so that still opens the window; starting at login
+    // (`sweepy --background`, from ~/.config/autostart) is the app too.
     #[cfg(target_os = "linux")]
-    if args.len() > 1 || std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+    if args.get(1).map(String::as_str) != Some("--background") && (args.len() > 1 || std::io::IsTerminal::is_terminal(&std::io::stdin())) {
         use std::os::unix::process::CommandExt;
         match sweepy_cli() {
             Ok(cli) => { let e = hidden(cli).args(&args[1..]).exec(); eprintln!("{e}"); }
