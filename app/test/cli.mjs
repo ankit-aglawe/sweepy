@@ -40,8 +40,9 @@ send({ id: 2, method: 'tools/list' });
 send({ id: 3, method: 'tools/call', params: { name: 'sweepy_list', arguments: { category: 'hidden' } } });
 send({ id: 4, method: 'tools/call', params: { name: 'sweepy_clean', arguments: {} } });
 send({ id: 5, method: 'nope' });
+send({ id: 6, method: 'tools/call', params: { name: 'sweepy_plan', arguments: { ids: ['3'] } } }); // an agent passing a row number
 const deadline = Date.now() + 60000;
-while (lines.length < 5 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+while (lines.length < 6 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
 srv.kill();
 const res = Object.fromEntries(lines.map((l) => JSON.parse(l)).map((m) => [m.id, m]));
 assert.equal(res[1].result.serverInfo.name, 'sweepy');
@@ -51,4 +52,5 @@ assert.ok(tools.every((t) => t.annotations.readOnlyHint), 'every tool is read-on
 assert.ok(JSON.parse(res[3].result.content[0].text).some((x) => x.id === 'db-mysql-shop-dev'), 'list hidden returns the database');
 assert.ok(res[4].result.isError, 'there is no clean tool');
 assert.equal(res[5].error.code, -32601);
+assert.ok(!res[6].result.isError && JSON.parse(res[6].result.content[0].text).notFound.length === 1, 'a row number from an agent is not found, not a crash');
 console.log(`ok: CLI + MCP (${tools.length} read-only tools)`);
