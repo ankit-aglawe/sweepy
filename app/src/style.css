@@ -95,8 +95,15 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .me{display:flex;align-items:center;gap:10px;flex:none}
 .pill-btn{height:36px;border-radius:9999px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;padding:0 14px;font-size:13px;font-weight:600;white-space:nowrap}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:15px}
-.me-text{display:flex;flex-direction:column;line-height:1.2}
-.me-text small{color:var(--muted);font-size:11px;white-space:nowrap}
+/* Scan: the one coloured button up here, so it reads at a glance; it doubles as the progress bar while scanning */
+.scan-btn{position:relative;overflow:hidden;height:44px;padding:0 22px 0 18px;border:0;border-radius:9999px;background:var(--purple);color:#fff;font-weight:600;font-size:14px;justify-content:center;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 6px 16px -8px var(--purple)}
+.scan-btn:hover:not(:disabled){filter:brightness(1.08)}
+.scan-btn:disabled{cursor:progress;opacity:1}
+.scan-btn>:not(.scan-fill){position:relative}
+.scan-ic{display:grid}
+.scan-fill{position:absolute;inset:0 auto 0 0;width:0;background:oklch(1 0 0/.22);pointer-events:none}
+.scan-btn.filling .scan-fill{width:92%;transition:width var(--scan-ms,20s) cubic-bezier(.22,.8,.3,1)}
+.scan-btn.done .scan-fill{width:100%;transition:width .2s ease-out}
 .mobile-only{display:none!important}
 .tabs{gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
 .tabs::-webkit-scrollbar{display:none}
@@ -631,7 +638,6 @@ pre ::selection{background:#44475a}
   .g6{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container (max-width:900px){
-  .me-text{display:none}
   .topbar{flex-wrap:wrap}
   .topbar .hello{flex:1}
   .topbar .search{order:1;flex-basis:100%}

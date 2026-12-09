@@ -354,4 +354,11 @@ window.I18N = {
   "{n} free": ["{n} libres","{n} libres","{n} frei","空き {n}","可用 {n}","{n} 남음"],
   "Open Sweepy": ["Abrir Sweepy","Ouvrir Sweepy","Sweepy öffnen","Sweepyを開く","打开 Sweepy","Sweepy 열기"],
   "Quit Sweepy": ["Salir de Sweepy","Quitter Sweepy","Sweepy beenden","Sweepyを終了","退出 Sweepy","Sweepy 종료"],
+  "Scanning…": ["Escaneando…","Analyse…","Scanne…","スキャン中…","正在扫描…","스캔 중…"],
+  "Sweepy can’t see your Trash yet": ["Sweepy aún no puede ver tu Papelera","Sweepy ne voit pas encore ta Corbeille","Sweepy sieht deinen Papierkorb noch nicht","Sweepyはまだゴミ箱を見られません","Sweepy 还看不到你的废纸篓","Sweepy가 아직 휴지통을 볼 수 없어요"],
+  "Without Full Disk Access it can’t look inside the Trash or apps’ own caches, so there may be more to free. Turn Sweepy on in the list that opens.": ["Sin acceso total al disco no puede mirar dentro de la Papelera ni de las cachés propias de las apps, así que puede haber más que liberar. Activa Sweepy en la lista que se abre.","Sans l’accès complet au disque, il ne peut pas regarder dans la Corbeille ni dans les caches des apps : il y a peut-être plus à libérer. Active Sweepy dans la liste qui s’ouvre.","Ohne Festplattenvollzugriff kann es nicht in den Papierkorb und die eigenen Caches der Apps schauen, es gibt also vielleicht mehr freizugeben. Schalte Sweepy in der Liste ein, die sich öffnet.","フルディスクアクセスがないと、ゴミ箱やアプリ自身のキャッシュの中を見られないため、まだ空けられる容量があるかもしれません。開いたリストでSweepyをオンにしてください。","没有完全磁盘访问权限，它无法查看废纸篓和应用自己的缓存，所以可能还有更多空间可以释放。请在打开的列表中开启 Sweepy。","전체 디스크 접근 권한이 없으면 휴지통과 앱 자체 캐시 안을 볼 수 없어서, 더 비울 수 있는 공간이 있을 수 있어요. 열리는 목록에서 Sweepy를 켜 주세요."],
+  "Allow access": ["Permitir acceso","Autoriser l’accès","Zugriff erlauben","アクセスを許可","允许访问","접근 허용"],
+  "Not now": ["Ahora no","Pas maintenant","Nicht jetzt","今はしない","以后再说","나중에"],
+  "✓ On": ["✓ Activado","✓ Activé","✓ An","✓ オン","✓ 已开启","✓ 켜짐"],
+  "Scan": ["Escanear","Analyser","Scannen","スキャン","扫描","스캔"],
 };

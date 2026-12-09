@@ -1240,12 +1240,15 @@ function syncCards() {
 // back from System Settings after Allow access (here or in Settings): scan again so the Trash shows up
 let fdaWait = false;
 window.addEventListener('focus', () => { if (fdaWait) { fdaWait = false; $('#rescan').click(); } });
-$('#rescan').innerHTML = svg('refresh', 16);
+$('#rescan .scan-ic').innerHTML = svg('refresh', 16);
+// the button is the progress bar: it fills over as long as the last scan took (scans report no steps), then reloads
 $('#rescan').addEventListener('click', async (e) => {
   if (!APP) return toast('This page shows the scan from ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang) + '. The Mac app rescans live.');
-  const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; $('#scanned').textContent = ow('Scanning your Mac…');
-  try { await APP.invoke('rescan'); location.reload(); }
-  catch (err) { $('#scanned').textContent = String(err).slice(0, 80); b.classList.remove('spin'); b.disabled = false; }
+  const b = e.currentTarget, l = b.querySelector('.scan-l'), was = l.textContent, t0 = Date.now();
+  b.style.setProperty('--scan-ms', (+localStorage.getItem('sweepy-scan-ms') || 20000) + 'ms');
+  b.classList.add('spin'); b.disabled = true; b.style.minWidth = b.offsetWidth + 'px'; l.textContent = t('Scanning…') || 'Scanning…'; requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('filling')));
+  try { await APP.invoke('rescan'); try { localStorage.setItem('sweepy-scan-ms', Date.now() - t0); } catch {} b.classList.add('done'); setTimeout(() => location.reload(), 250); }
+  catch (err) { toast(String(err).slice(0, 140)); l.textContent = was; b.style.minWidth = ''; b.classList.remove('spin', 'filling'); b.disabled = false; }
 });
 $('#q').addEventListener('input', filter);
 // ⌘K or ⌘F jumps to search from anywhere; Esc clears it
@@ -1443,7 +1446,7 @@ $('#sb-disk').innerHTML = (dk ? `<div class="sb-label"><h6>Storage</h6><div clas
 const hr = new Date().getHours();
 { const part = hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening', g = t('Good ' + part);
   if (g) document.querySelector('.hello h1').innerHTML = `<b>${esc(g)}</b> 👋`; else $('#hello-name').textContent = part; }
-$('#scanned').textContent = (t('Scanned') || 'Scanned') + ' ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+$('#rescan').title = (t('Scanned') || 'Scanned') + ' ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 const todo = cleanables.filter((c) => c.bytes > 100e6).length + forgotten.length;
 render();
 document.documentElement.classList.add('ready');
