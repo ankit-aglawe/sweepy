@@ -223,9 +223,12 @@ function home() {
       <div><b>${freeze ? 'Your Mac may freeze soon' : `${leftN} leftover process${leftN > 1 ? 'es' : ''} · ${fmt(leftRss)} of memory`}</b>
       <p>${freeze ? `Swap is ${fmt(m.swapUsed)} of ${fmt(m.swapTotal)} with only ${fmt(dk.free)} of disk free.${leftN ? ` ${leftN} leftover processes hold ${fmt(leftRss)}.` : ' Free some disk below.'}` : 'The AI tool session or parent that started them has ended, so nothing is using them.'}</p></div>
       ${leftN ? `<a class="btn ghost sm" href="#sessions">See</a>` : ''}${freeze ? '' : `<button class="btn ghost sm" data-dismiss-left="${esc(JSON.stringify(leftovers.map((l) => l.id)))}">Dismiss</button>`}</section>` : '';
+  // the Trash is Careful (emptying is permanent), so Smart Clean leaves it; it's often the biggest win, so name it here
+  const trash = macJunk.find((x) => x.id === 'mac-trash' && x.bytes > 100e6);
   const hero = `<section class="card hero a-hero"><div class="hero-text">
       <h2>Free up <em>${fmt(safeTotal)}</em> safely</h2>
       <p>${fmt(allTotal)} found in ${cleanables.length} places. ${fmt(allTotal - safeTotal)} holds things you may want, so it waits for you to look.</p>
+      ${trash ? `<a class="hero-trash" href="#mac/${slug(trash.group)}">Plus ${fmt(trash.bytes)} in the Trash you can empty</a>` : ''}
       <div class="hero-actions"><button class="btn yellow" data-clean="safe">🧹 Smart Clean</button><a class="btn glass" href="#caches">Review everything</a></div></div>
     ${dk ? diskGauge(dk) : ''}</section>`;
 

@@ -237,6 +237,8 @@ a.tile{transition:transform .15s}a.tile:hover{transform:translateY(-2px)}
 .hero h2{font:40px/1.05 var(--display);font-weight:400;margin:14px 0 10px}
 .hero h2 em{font-style:normal;color:var(--yellow)}
 .hero p{font-size:14px;line-height:1.55;opacity:.9;margin:0 0 20px;max-width:520px}
+.hero-trash{display:inline-block;margin:-12px 0 18px;font-size:13px;font-weight:600;color:inherit;text-decoration:underline;text-decoration-color:oklch(1 0 0/.45);text-underline-offset:3px}
+.hero-trash:hover{text-decoration-color:currentColor}
 .hero-actions{display:flex;gap:10px;flex-wrap:wrap}
 .disk-gauge{flex:none;width:176px;text-align:center;position:relative;z-index:1}
 .disk-gauge svg{width:100%;height:auto;display:block;overflow:visible}

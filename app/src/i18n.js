@@ -361,4 +361,5 @@ window.I18N = {
   "Not now": ["Ahora no","Pas maintenant","Nicht jetzt","今はしない","以后再说","나중에"],
   "✓ On": ["✓ Activado","✓ Activé","✓ An","✓ オン","✓ 已开启","✓ 켜짐"],
   "Scan": ["Escanear","Analyser","Scannen","スキャン","扫描","스캔"],
+  "Plus {n} in the Trash you can empty": ["Y {n} en la Papelera que puedes vaciar","Plus {n} dans la Corbeille que tu peux vider","Dazu {n} im Papierkorb, den du leeren kannst","さらにゴミ箱に空にできる {n}","另有废纸篓中可清空的 {n}","휴지통에서 비울 수 있는 {n} 더"],
 };
