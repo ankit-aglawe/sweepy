@@ -138,3 +138,19 @@ check3('editor sharing switch points at ~/.config', () => assert.equal(S3.privac
 fs.rmSync(lx, { recursive: true, force: true });
 console.log(`ok: Linux (${ok3.length}: ${ok3.join(', ')})`);
 
+
+// Mac Full Disk Access: a readable Trash means access, so app sandbox caches are listed (emptied, not removed; links skipped);
+// an unreadable Trash means no access: say so, and don't read other apps' containers (macOS would ask for each one)
+{ const mh = fs.mkdtempSync(path.join(os.tmpdir(), 'sweepy-fda-')), mo = path.join(mh, 'out.json');
+  const sbc = path.join(mh, 'Library/Containers/com.acme.notes/Data/Library/Caches');
+  fs.mkdirSync(path.join(mh, '.Trash'), { recursive: true }); fs.mkdirSync(sbc, { recursive: true });
+  fs.writeFileSync(path.join(sbc, 'blob'), Buffer.alloc(60e6, 1));
+  const evil = path.join(mh, 'Library/Containers/com.evil/Data/Library'); fs.mkdirSync(evil, { recursive: true }); fs.symlinkSync(path.join(mh, 'Library/Containers/com.acme.notes/Data/Library/Caches'), path.join(evil, 'Caches'));
+  const scan = () => { execFileSync('node', [path.join(here, '..', 'scan.mjs'), '--json', mo], { env: { ...process.env, SWEEPY_OS: 'darwin', DISABLE_BUG_COMMAND: '1', SWEEPY_HOME: mh }, stdio: 'pipe' }); return JSON.parse(fs.readFileSync(mo, 'utf8')); };
+  let M = scan(); const sb = M.mac.filter((x) => x.id.startsWith('mac-sbcache-'));
+  assert.equal(M.access.fullDisk, true);
+  assert.deepEqual(sb.map((x) => [x.id, x.group, x.level, x.action.kind, x.action.paths]), [['mac-sbcache-com.acme.notes', 'App Caches', 'safe', 'delete', [path.join(sbc, 'blob')]]]);
+  fs.chmodSync(path.join(mh, '.Trash'), 0); M = scan();
+  assert.equal(M.access.fullDisk, false); assert.ok(!M.mac.some((x) => x.id.startsWith('mac-sbcache-')));
+  fs.chmodSync(path.join(mh, '.Trash'), 0o755); fs.rmSync(mh, { recursive: true, force: true });
+  console.log('ok: Mac Full Disk Access (readable Trash -> sandbox caches listed, link skipped; unreadable -> asked, containers not read)'); }

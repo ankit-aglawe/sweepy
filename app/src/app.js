@@ -282,7 +282,11 @@ function home() {
   const offer = !alert && APP && DW && !DW.on && !dwAsked() ? `<section class="card alert blue"><span class="alert-ic">${ALERT_IC.bell}</span>
       <div><b>Want a heads-up when disk space runs low?</b><p>Sweepy can check in the background and send one notification when less than 10 GB is free.</p></div>
       <button class="btn yellow sm" data-dw-offer="on">Turn on</button><button class="btn ghost sm" data-dw-offer="off">No thanks</button></section>` : '';
-  return `${alert || offer}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
+  // no Full Disk Access: Trash and the caches inside app sandboxes can't be seen, so say so and offer the switch (Mac app only)
+  const fda = !alert && APP && !LINUX && S.access?.fullDisk === false && !localStorage.getItem('sweepy-fda-later') ? `<section class="card alert blue"><span class="alert-ic">${ALERT_IC.key}</span>
+      <div><b>Sweepy can’t see your Trash yet</b><p>Without Full Disk Access it can’t look inside the Trash or apps’ own caches, so there may be more to free. Turn Sweepy on in the list that opens.</p></div>
+      <button class="btn yellow sm" data-fda-ask="open">Allow access</button><button class="btn ghost sm" data-fda-ask="later">Not now</button></section>` : '';
+  return `${alert || fda || offer}<div class="dash${hidden.size ? ' free' : ''}">${shown.map(([id]) => parts[id]).join('')}</div>`;
 }
 
 function docker() {
@@ -1128,6 +1132,9 @@ document.addEventListener('click', (e) => {
   if (cc) return cleanIds([...cc.closest('.card').querySelectorAll('.tick[data-id]:checked')].map((t) => t.dataset.id));
   const cl = e.target.closest('[data-clean-list]');
   if (cl) { if ($('#inspect').open) $('#inspect').close(); return cleanIds(cl.dataset.cleanList.split('|').filter(Boolean)); } // from a detail sheet: the plan replaces it
+  const fa = e.target.closest('[data-fda-ask]');
+  if (fa) { if (fa.dataset.fdaAsk === 'later') { try { localStorage.setItem('sweepy-fda-later', '1'); } catch {} return void fa.closest('.alert')?.remove(); }
+    fdaWait = true; return void APP.invoke('open_full_disk_access').catch((err) => toast(String(err))); }
   const dis = e.target.closest('[data-dismiss-left]');
   if (dis) { try { localStorage.setItem('sweepy-left-dismissed', dis.dataset.dismissLeft); } catch {} return void dis.closest('.alert')?.remove(); }
   const portBtn = e.target.closest('[data-port]');
@@ -1230,6 +1237,9 @@ function syncCards() {
     $('#view [data-selall-page]').textContent = bulk.length && bulk.every((t) => t.checked) ? 'Unselect all' : `Select all ${bulk.length}`;
   }
 }
+// back from System Settings after Allow access (here or in Settings): scan again so the Trash shows up
+let fdaWait = false;
+window.addEventListener('focus', () => { if (fdaWait) { fdaWait = false; $('#rescan').click(); } });
 $('#rescan').innerHTML = svg('refresh', 16);
 $('#rescan').addEventListener('click', async (e) => {
   if (!APP) return toast('This page shows the scan from ' + new Date(S.scannedAt).toLocaleString(document.documentElement.lang) + '. The Mac app rescans live.');
@@ -1278,7 +1288,7 @@ function settingsView() {
       + row('Language', `<select class="set-in" id="lang">${LANGS.map(([v, l]) => `<option value="${v}" ${langPref() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`))}
     ${group('Risk scan', ss + row('AI review', seg('data-scanner', SCANNERS(), mode)) + aiState + key + note(SS ? 'Used for MCP servers and second opinions. It runs on your own plan or key.' : 'Used for every risk scan. It runs on your own plan or key.')
       + row('Saved results', results ? `${results} <button class="link-btn" data-set="clear-results">Clear</button>` : '<span class="muted">None</span>'))}
-    ${APP && !LINUX ? group('Permissions', row('Full Disk Access', '<button class="btn ghost sm" data-set="fda">Open</button>')) : ''}
+    ${APP && !LINUX ? group('Permissions', row('Full Disk Access', S.access?.fullDisk ? '<span class="tag green">✓ On</span>' : '<button class="btn ghost sm" data-set="fda">Allow access</button>')) : ''}
     ${group('For AI agents', [['claude-code', 'claude', 'Claude Code'], ['codex', 'codex', 'Codex'], ['pi', 'pi', 'Pi']].filter(([h]) => hasHarness(h) || !APP).map(([h, t, l]) => row(l, sweepyIn(h) ? '<span class="tag green">✓ Added</span>' : APP ? `<button class="btn ghost sm" data-agent="${t}">Add Sweepy</button>` : `<button class="btn ghost sm" data-cmd="${esc(`${t} mcp add sweepy -- ${shq(CLI)} mcp`)}">Copy command</button>`)).join('')
       + row('Other apps', `<button class="btn ghost sm" data-cmd="${esc(JSON.stringify({ mcpServers: { sweepy: { command: CLI, args: ['mcp'] } } }, null, 2))}">Copy MCP config</button>`))}
     ${group('For you', row('Terminal', `<code class="set-code">sweepy scan</code><button class="btn ghost sm" data-cmd="${esc(document.documentElement.classList.contains('windows') ? `Add-Content $PROFILE 'Set-Alias sweepy "${CLI.replace(/["'`$]/g, '')}"'` : `echo "alias sweepy='\\"${CLI.replace(/["'$`\\]/g, '')}\\"'" >> ~/.zshrc`)}">Copy setup</button>`))}
@@ -1298,7 +1308,7 @@ function showWelcome() {
   go.disabled = false; go.querySelector('[data-t]').textContent = 'Got it';
   translate(o); o.hidden = false;
   go.onclick = () => { o.hidden = true; o.classList.remove('welcome', 'welcome-only'); go.onclick = null; };
-  $('#fs-fda').onclick = () => APP?.invoke('open_full_disk_access').catch(() => {});
+  $('#fs-fda').onclick = () => { fdaWait = true; APP?.invoke('open_full_disk_access').catch(() => {}); };
 }
 // updates: one quiet check of sweepy.sh a few seconds after launch (the only call Sweepy makes on its own; can be turned off)
 let UPD = null;
@@ -1363,7 +1373,7 @@ $('#view').addEventListener('click', async (e) => {
   const what = b.dataset.set;
   if (what === 'clear-results') { try { localStorage.removeItem('sweepy-ai-results'); } catch {} render(); }
   else if (what === 'forget-key') { try { await APP.invoke('ai_key_clear', { provider: aiConf()?.provider || 'anthropic' }); localStorage.removeItem('sweepy-ai'); } catch (err) { toast(String(err)); } setMode = null; render(); }
-  else if (what === 'fda') APP.invoke('open_full_disk_access').catch((err) => toast(String(err)));
+  else if (what === 'fda') (fdaWait = true, APP.invoke('open_full_disk_access')).catch((err) => toast(String(err)));
   else if (what === 'rescan') $('#rescan').click();
   else if (what === 'welcome') showWelcome();
   else if (what === 'update') { b.disabled = true; b.textContent = 'Updating…'; APP.invoke('update_install').catch((err) => { toast(String(err)); b.disabled = false; b.textContent = 'Update and restart'; }); }

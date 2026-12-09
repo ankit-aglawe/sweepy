@@ -388,6 +388,24 @@ const ks = await sizes(kids);
 const friendly = (n) => n.replace(/^(com|org|net|io|app)\./, '').replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 data.mac.push(...kids.filter((k) => ks[k] > 50e6).sort((a, b) => ks[b] - ks[a]).slice(0, 15).map((k) => ({
   id: 'mac-cache-' + path.basename(k), name: friendly(path.basename(k)) + ' cache', group: 'App Caches', path: tilde(k), bytes: ks[k], level: 'safe', note: 'Rebuilt by the app when needed.', action: del(k), cmd: `rm -rf ${q(k)}` })));
+// Full Disk Access: reading ~/.Trash needs it. The read also lists Sweepy under Privacy & Security → Full Disk Access, ready to switch on.
+if (!LINUX && !WIN) { let fda = true; try { fs.readdirSync(L('.Trash')); } catch (e) { fda = e.code === 'ENOENT'; } data.access = { fullDisk: fda };
+  // sandboxed apps keep their caches inside their own container. Only with Full Disk Access: without it macOS asks
+  // "access data from other apps" for each one. Empties the Caches folder; the folder itself stays (the sandbox expects it).
+  if (fda) {
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+    const sb = [['Library/Containers', 'Data/Library/Caches'], ['Library/Group Containers', 'Library/Caches']].flatMap(([root, sub]) => {
+      const rr = real(L(root)); // no links inside a container (an app could point its Caches anywhere): it must resolve to itself
+      return ls(L(root)).map((e) => [e.name, path.join(L(root), e.name, sub)]).filter(([n, p]) => rr && real(p) === path.join(rr, n, sub));
+    });
+    const ss = await sizes(sb.map(([, p]) => p));
+    for (const [id, p] of sb.filter(([, p]) => ss[p] > 50e6).sort((a, b) => ss[b[1]] - ss[a[1]]).slice(0, 15)) {
+      const kids = ls(p).map((e) => path.join(p, e.name)); if (!kids.length) continue;
+      data.mac.push({ id: 'mac-sbcache-' + id, name: friendly(id.replace(/^group\./, '')) + ' cache', group: 'App Caches', path: tilde(p), bytes: ss[p], level: 'safe',
+        note: 'Cache inside the app’s own sandbox. Rebuilt by the app when needed.', action: del(...kids), cmd: `find ${q(p)} -mindepth 1 -maxdepth 1 -exec rm -rf {} +` });
+    }
+  }
+}
 // large files and old downloads (review, never automatic)
 const big = (run('find', [L('Downloads'), L('Desktop'), L('Documents'), L('Movies')].filter(exists).concat(['-maxdepth', '4', '-type', 'f', '-size', '+500M']), 20000) || '').split('\n').filter(Boolean).slice(0, 15);
 for (const f of big) { try { const st = fs.statSync(f); data.mac.push({ id: 'mac-big-' + f, name: path.basename(f), group: 'Large Files', path: tilde(path.dirname(f)), bytes: st.size, level: 'caution', note: `Last changed ${new Date(st.mtimeMs).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`, action: toTrash(f), cmd: show(toTrash(f)) }); } catch {} }
