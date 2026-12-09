@@ -1079,9 +1079,10 @@ function renderPlan() {
   $('#run-now').textContent = stops ? 'Stop now' : tot ? `Clean ${fmt(tot)}` : 'Clean now';
   const needsPw = chosen.some((i) => i.action?.kind === 'admin');
   const nPerm = chosen.filter(perm).length, trashed = chosen.filter((i) => i.action?.kind === 'trash').reduce((a, i) => a + known(i), 0);
-  $('#dlg-note').textContent = ow((nPerm ? `⚠ ${nPerm} permanent item${nPerm > 1 ? 's are' : ' is'} deleted for good, not moved to the Trash. ` : '') + (trashed ? `${fmt(trashed)} goes to the Trash: it's freed when you empty the Trash. ` : '')
-    + (needsPw ? 'macOS will ask for your password once, for the 🔒 items. ' : '') + (APP ? (plan === cleanables ? 'Safe items are ticked for you. ' : '') + 'Open a category to see each item: Careful ones go to the Trash so you can put them back; Permanent ones are gone for good.'
-    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app."));
+  // only what you'd want to know before pressing Clean; " · " parts are translated one by one
+  const note = APP ? [nPerm && `⚠ Deletes ${nPerm} item${nPerm > 1 ? 's' : ''} for good`, trashed && `Moves ${fmt(trashed)} to the Trash`, needsPw && 'macOS asks for your password once'].filter(Boolean).join(' · ')
+    : "A web page can't delete files itself: copy the commands and paste them into Terminal, or use the Sweepy Mac app.";
+  $('#dlg-note').textContent = ow(note); $('#dlg-note').hidden = !note;
   $('#dlg-note').classList.toggle('warn-note', !!nPerm);
 }
 $('#dlg-list').addEventListener('change', (e) => {
@@ -1089,7 +1090,7 @@ $('#dlg-list').addEventListener('change', (e) => {
   if (t.dataset.pi) t.checked ? planSel.add(t.dataset.pi) : planSel.delete(t.dataset.pi);
   if (t.dataset.pg) plan.filter((i) => (i.group || 'Other') === t.dataset.pg).forEach((i) => (t.checked ? planSel.add(i.id) : planSel.delete(i.id)));
   const open = [...$('#dlg-list').querySelectorAll('details[open] [data-pg]')].map((c) => c.dataset.pg);
-  renderPlan();
+  renderPlan(); translate($('#clean')); // ticking re-renders the plan: translate again (it was English after the first tick)
   $('#dlg-list').querySelectorAll('[data-pg]').forEach((c) => { if (open.includes(c.dataset.pg)) c.closest('details').open = true; });
 });
 $('#dlg-list').addEventListener('click', (e) => { if (e.target.matches('summary input')) e.stopPropagation(); });
