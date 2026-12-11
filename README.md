@@ -23,7 +23,7 @@
 </p>
 
 > [!TIP]
-> If Sweepy frees up space for you, please **star this repo**. It is the easiest way to help other developers find it.
+> If Sweepy frees up space for you, please ⭐ **star this repo**. It is the easiest way to help other developers find it.
 
 ## Why Sweepy
 

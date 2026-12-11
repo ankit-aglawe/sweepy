@@ -23,7 +23,7 @@
 </p>
 
 > [!TIP]
-> Si Sweepy te libère de la place, **mets une étoile à ce dépôt**. C’est le moyen le plus simple d’aider d’autres développeurs à le trouver.
+> Si Sweepy te libère de la place, ⭐ **mets une étoile à ce dépôt**. C’est le moyen le plus simple d’aider d’autres développeurs à le trouver.
 
 ## Pourquoi Sweepy
 

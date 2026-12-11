@@ -23,7 +23,7 @@
 </p>
 
 > [!TIP]
-> Si Sweepy te libera espacio, por favor **dale una estrella a este repositorio**. Es la forma más fácil de ayudar a que otros desarrolladores lo encuentren.
+> Si Sweepy te libera espacio, por favor ⭐ **dale una estrella a este repositorio**. Es la forma más fácil de ayudar a que otros desarrolladores lo encuentren.
 
 ## Por qué Sweepy
 

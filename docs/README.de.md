@@ -23,7 +23,7 @@
 </p>
 
 > [!TIP]
-> Wenn Sweepy dir Platz verschafft, **gib diesem Repo bitte einen Stern**. So finden andere Entwickler es am leichtesten.
+> Wenn Sweepy dir Platz verschafft, ⭐ **gib diesem Repo bitte einen Stern**. So finden andere Entwickler es am leichtesten.
 
 ## Warum Sweepy
 
