@@ -600,15 +600,19 @@ mod tests {
         let a = Action::Kill { pid: std::process::id(), started: "Mon Jan  1 00:00:00 2001".into() };
         assert!(run(&a, Path::new("/"), "").unwrap_err().contains("different process"));
         // a process that has already exited counts as stopped
-        let gone = crate::hidden("/usr/bin/true").spawn().unwrap();
-        let pid = gone.id();
-        let _ = gone.wait_with_output();
-        let a = Action::Kill { pid, started: "Mon Jan  1 00:00:00 2001".into() };
-        assert_eq!(run(&a, Path::new("/"), "").unwrap(), "It had already stopped.");
+        #[cfg(unix)]
+        {
+            let gone = crate::hidden("/usr/bin/true").spawn().unwrap();
+            let pid = gone.id();
+            let _ = gone.wait_with_output();
+            let a = Action::Kill { pid, started: "Mon Jan  1 00:00:00 2001".into() };
+            assert_eq!(run(&a, Path::new("/"), "").unwrap(), "It had already stopped.");
+        }
         let a = Action::Kill { pid: std::process::id(), started: String::new() };
         assert!(run(&a, Path::new("/"), "").is_err(), "no start time, no kill");
     }
 
+    #[cfg(unix)] // needs sh and ps
     #[test]
     fn kill_forces_a_process_that_ignores_the_polite_stop() {
         let child = crate::hidden("/bin/sh").args(["-c", "trap '' TERM; while :; do sleep 1; done"]).spawn().unwrap();
