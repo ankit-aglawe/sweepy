@@ -393,7 +393,25 @@ async fn ai_key_models(provider: String, base: Option<String>) -> Result<Vec<Str
 #[tauri::command]
 async fn update_check(app: tauri::AppHandle) -> Option<String> {
     use tauri_plugin_updater::UpdaterExt;
+    if cfg!(target_os = "linux") { let v = app.package_info().version.to_string(); return blocking(move || linux_newer(&v)).await; }
     app.updater().ok()?.check().await.ok()?.map(|u| u.version)
+}
+
+/// Linux: a .deb/.rpm can't replace itself, so only tell the user a newer version is out (same feed as the updater).
+fn linux_newer(current: &str) -> Option<String> {
+    let out = hidden("/usr/bin/curl").args(["-sSL", "--max-time", "20", "--", "https://github.com/ankit-aglawe/sweepy/releases/latest/download/latest.json"]).output().ok()?;
+    let latest = serde_json::from_slice::<serde_json::Value>(&out.stdout).ok()?["version"].as_str()?.trim_start_matches('v').to_string();
+    is_newer(&latest, current).then_some(latest)
+}
+fn is_newer(latest: &str, current: &str) -> bool {
+    let num = |s: &str| s.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    num(latest) > num(current)
+}
+
+/// Linux: open the download page for the newer version.
+#[tauri::command]
+fn open_download() -> Result<(), String> {
+    hidden("/usr/bin/xdg-open").arg("https://sweepy.sh/download.html").status().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Download the update, check its signature against the key built into this app, install it and restart.
@@ -537,7 +555,7 @@ fn main() {
             watch::start(h.clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, scanner_status, skillspector_scan, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, ai_key_models, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install, disk_watch, set_disk_watch])
+        .invoke_handler(tauri::generate_handler![load_scan, rescan, run_actions, ai_review, scanner_status, skillspector_scan, read_text, write_text, set_privacy_switch, ai_key_save, ai_key_clear, ai_key_status, ai_key_review, ai_key_models, open_full_disk_access, open_port, connections, cli_path, agent_add, update_check, update_install, open_download, disk_watch, set_disk_watch])
         .build(tauri::generate_context!())
         .expect("error while running Sweepy")
         .run(|app, event| match event {
@@ -555,6 +573,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn linux_update_notice_compares_versions_as_numbers() {
+        assert!(super::is_newer("0.1.10", "0.1.9"));
+        assert!(super::is_newer("1.0.0", "0.9.9"));
+        assert!(!super::is_newer("0.1.0", "0.1.0"));
+        assert!(!super::is_newer("0.1.0", "0.2.0"));
+    }
     use super::ai_file;
     #[cfg(unix)]
     use super::skillspector_dir;

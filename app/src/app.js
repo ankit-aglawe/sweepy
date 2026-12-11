@@ -1301,7 +1301,7 @@ function settingsView() {
     ${APP && DW ? group('Low disk warning', row('Warn me when disk space is low', seg('data-dw', [['on', 'On'], ['off', 'Off']], DW.on ? 'on' : 'off'))
       + (DW.on ? row('Start Sweepy when I log in', seg('data-dw-login', [['on', 'On'], ['off', 'Off']], DW.login ? 'on' : 'off')) : '')
       + note(`${fmt(DW.free)} free now. Sweepy checks every 30 minutes and sends one notification when less than 10 GB is free. While this is on, it stays in the menu bar after you close the window.`)) : ''}
-    ${APP ? group('Updates', row('Check for updates', seg('data-upd', [['on', 'On'], ['off', 'Off']], updPref())) + (UPD ? row(`Sweepy ${esc(UPD)} is ready`, '<button class="btn yellow sm" data-set="update">Update and restart</button>') : '')) : ''}
+    ${APP ? group('Updates', row('Check for updates', seg('data-upd', [['on', 'On'], ['off', 'Off']], updPref())) + (UPD ? (LINUX ? row(`Sweepy ${esc(UPD)} is out`, '<button class="btn yellow sm" data-set="download">Download</button>') : row(`Sweepy ${esc(UPD)} is ready`, '<button class="btn yellow sm" data-set="update">Update and restart</button>')) : '')) : ''}
     ${group('About', row('Welcome', '<button class="btn ghost sm" data-set="welcome">Show again</button>') + row('Version', APP_VER || 'Website demo') + row('Last scan', `${new Date(S.scannedAt).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}${APP ? ' <button class="link-btn" data-set="rescan">Scan again</button>' : ''}`))}
   </section>`;
 }
@@ -1332,7 +1332,7 @@ async function setDW(on, login) {
   await loadDW(); render();
 }
 const updPref = () => { try { return localStorage.getItem('sweepy-updates') || 'on'; } catch { return 'on'; } };
-function checkUpdate() { if (!APP || updPref() === 'off') return; APP.invoke('update_check').then((v) => { if (!v) return; UPD = v; toast(`Sweepy ${v} is ready. Settings → Update`); if (current === 'settings') render(); }, () => {}); }
+function checkUpdate() { if (!APP || updPref() === 'off') return; APP.invoke('update_check').then((v) => { if (!v) return; UPD = v; toast(LINUX ? `Sweepy ${v} is out. Settings → Updates` : `Sweepy ${v} is ready. Settings → Update`); if (current === 'settings') render(); }, () => {}); }
 setTimeout(checkUpdate, 5000);
 const pickScanner = () => { toast('Pick an AI tool first'); openSettings(); };
 // after a scanner is saved, go back to the scan that asked for one
@@ -1382,6 +1382,7 @@ $('#view').addEventListener('click', async (e) => {
   else if (what === 'fda') (fdaWait = true, APP.invoke('open_full_disk_access')).catch((err) => toast(String(err)));
   else if (what === 'rescan') $('#rescan').click();
   else if (what === 'welcome') showWelcome();
+  else if (what === 'download') APP.invoke('open_download').catch((err) => toast(String(err)));
   else if (what === 'update') { b.disabled = true; b.textContent = 'Updating…'; APP.invoke('update_install').catch((err) => { toast(String(err)); b.disabled = false; b.textContent = 'Update and restart'; }); }
   else if (what === 'save-key') {
     const conf = { mode: 'key', provider: $('#ai-provider').value, model: $('#ai-model').value.trim(), ...($('#ai-base') ? { base: $('#ai-base').value.trim() } : {}) };
