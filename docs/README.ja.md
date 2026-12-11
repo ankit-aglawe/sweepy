@@ -33,7 +33,7 @@ Sweepyはそれを約1分ですべて見つけ、それぞれが何で、消す�
 
 ## 40秒で見る
 
-https://github.com/user-attachments/assets/5678f6de-7e1a-4a47-9027-8efd737a84d3
+https://github.com/user-attachments/assets/83cd5b42-0ac2-4d9d-a1b6-41d3f264f8cf
 
 ## 機能
 

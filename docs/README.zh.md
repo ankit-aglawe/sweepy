@@ -33,7 +33,7 @@ Sweepy 大约一分钟就能全部找出来，用通俗的话告诉你每一项�
 
 ## 40 秒看懂
 
-https://github.com/user-attachments/assets/5678f6de-7e1a-4a47-9027-8efd737a84d3
+https://github.com/user-attachments/assets/83cd5b42-0ac2-4d9d-a1b6-41d3f264f8cf
 
 ## 功能
 

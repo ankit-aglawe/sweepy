@@ -33,7 +33,7 @@ Sweepy는 이 모든 걸 1분 정도면 찾아내고, 각 항목이 무엇이고
 
 ## 40초 만에 보기
 
-https://github.com/user-attachments/assets/5678f6de-7e1a-4a47-9027-8efd737a84d3
+https://github.com/user-attachments/assets/83cd5b42-0ac2-4d9d-a1b6-41d3f264f8cf
 
 ## 기능
 
