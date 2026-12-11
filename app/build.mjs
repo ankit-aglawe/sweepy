@@ -2,8 +2,9 @@
 // the app scans the Mac it runs on at first launch (scan.mjs) and keeps the result in its own data folder.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, 'dist');
 
 // brand icons from LobeHub (@lobehub/icons-static-svg, MIT), kept in brand-icons/
@@ -18,7 +19,7 @@ export function copyUi(dest, files = ['index.html', 'i18n.js', 'boot.js', 'app.j
   for (const n of ICONS) fs.copyFileSync(path.join(here, 'brand-icons', n + '.svg'), path.join(dest, 'icons', n + '.svg')); // fail loudly if a logo is missing
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { // not URL.pathname: on Windows that is /D:/… and never matches
   copyUi(out);
   console.log('app UI copied to dist/');
 }

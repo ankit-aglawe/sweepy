@@ -555,7 +555,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{ai_file, skillspector_dir};
+    use super::ai_file;
+    #[cfg(unix)]
+    use super::skillspector_dir;
 
     #[cfg(unix)]
     #[test]

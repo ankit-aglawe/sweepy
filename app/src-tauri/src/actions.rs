@@ -478,6 +478,7 @@ mod tests {
         assert!(deletable("relative/path", &h).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn delete_refuses_a_symlinked_parent_outside_home() {
         let h = home();

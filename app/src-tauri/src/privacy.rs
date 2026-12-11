@@ -165,8 +165,11 @@ mod tests {
         assert!(set(&scan(), "nope", false, &h).is_err());
         assert!(set(&scan(), "evil", false, &h).unwrap_err().contains(".zshrc"));
         assert!(set(&scan(), "brew", false, &h).is_err());
-        std::os::unix::fs::symlink("/etc/hosts", h.join(".claude/settings.json")).unwrap();
-        assert!(set(&scan(), "cc-stats", false, &h).unwrap_err().contains("link"));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc/hosts", h.join(".claude/settings.json")).unwrap();
+            assert!(set(&scan(), "cc-stats", false, &h).unwrap_err().contains("link"));
+        }
     }
 
     #[test]
