@@ -81,8 +81,6 @@ Ou récupère le bon fichier pour ton ordinateur sur **[sweepy.sh/download](http
 <details>
 <summary><b>Premier lancement sur Mac</b></summary>
 
-Sweepy est notarisé par Apple, donc il s’ouvre comme n’importe quelle app. La première fois, macOS vérifie juste que tu veux l’ouvrir : clique sur **Ouvrir**.
-
 Pour compter la Corbeille et les caches propres aux apps, clique sur **Autoriser l’accès** dans Sweepy et active-le dans la liste Accès complet au disque. Sweepy ne lit que des tailles et ne nettoie rien sans ton accord.
 </details>
 

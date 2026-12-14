@@ -81,8 +81,6 @@ Oder hol dir die passende Datei für deinen Computer auf **[sweepy.sh/download](
 <details>
 <summary><b>Erster Start auf dem Mac</b></summary>
 
-Sweepy ist von Apple notarisiert und öffnet sich wie jede andere App. Beim ersten Mal fragt macOS nur nach, ob du sie wirklich öffnen willst: klick auf **Öffnen**.
-
 Damit Sweepy den Papierkorb und die eigenen Caches der Apps mitzählt, klick in Sweepy auf **Zugriff erlauben** und schalte es in der Liste Festplattenvollzugriff ein. Sweepy liest nur Größen und räumt nichts auf, bevor du es sagst.
 </details>
 
