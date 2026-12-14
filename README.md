@@ -81,7 +81,7 @@ Or grab the right file for your computer at **[sweepy.sh/download](https://sweep
 <details>
 <summary><b>First launch on Mac</b></summary>
 
-Sweepy isn't signed by Apple yet, so macOS asks the first time. Open Sweepy, then go to **System Settings → Privacy & Security** and click **Open Anyway**. On macOS 13 and 14 you can also right-click Sweepy and choose **Open**.
+Sweepy is notarized by Apple, so it opens like any other app. The first time, macOS checks that you meant to open it: click **Open**.
 
 To count the Trash and apps' own caches, click **Allow access** in Sweepy and switch it on in the Full Disk Access list. Sweepy only reads sizes; it cleans nothing until you say so.
 </details>
