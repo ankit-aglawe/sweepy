@@ -45,6 +45,11 @@ for try in 1 2 3; do
   echo "DMG step failed (macOS held the disk image busy), trying again"; detach_dmgs; sleep 5
 done
 M=src-tauri/target/release/bundle
+# Tauri notarizes the app inside; the DMG itself needs its own ticket or Gatekeeper calls it "Unnotarized"
+if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then
+  xcrun notarytool submit "$M/dmg/Sweepy_${VERSION}_aarch64.dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+  xcrun stapler staple "$M/dmg/Sweepy_${VERSION}_aarch64.dmg"
+fi
 cp "$M/dmg/Sweepy_${VERSION}_aarch64.dmg" "$OUT/"
 cp "$M/macos/Sweepy.app.tar.gz" "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz"
 cp "$M/macos/Sweepy.app.tar.gz.sig" "$OUT/Sweepy_${VERSION}_aarch64.app.tar.gz.sig"
@@ -71,7 +76,7 @@ require("fs").writeFileSync(out + "/latest.json", JSON.stringify({ version: v, n
 (cd "$OUT" && shasum -a 256 Sweepy* > SHA256SUMS)
 
 codesign --verify --deep --strict "$M/macos/Sweepy.app" && echo "Mac signature OK"
-if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then spctl --assess --type execute "$M/macos/Sweepy.app" && echo "Gatekeeper accepts it"; fi
+if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then spctl --assess --type execute "$M/macos/Sweepy.app" && spctl --assess --type open --context context:primary-signature "$OUT/Sweepy_${VERSION}_aarch64.dmg" && echo "Gatekeeper accepts app and DMG"; fi
 echo "Done: $OUT"
 ls -lh "$OUT"
 echo "Upload (GitHub CLI signed in to the account that owns the repo):"
