@@ -81,7 +81,7 @@ O descarga el archivo adecuado para tu equipo en **[sweepy.sh/download](https://
 <details>
 <summary><b>Primer inicio en Mac</b></summary>
 
-Sweepy aún no está firmado por Apple, así que macOS pregunta la primera vez. Abre Sweepy, ve a **Ajustes del Sistema → Privacidad y seguridad** y haz clic en **Abrir igualmente**. En macOS 13 y 14 también puedes hacer clic derecho en Sweepy y elegir **Abrir**.
+Sweepy está notarizado por Apple, así que se abre como cualquier otra app. La primera vez, macOS solo confirma que quieres abrirla: haz clic en **Abrir**.
 
 Para contar la Papelera y las cachés propias de las apps, haz clic en **Permitir acceso** en Sweepy y actívalo en la lista de acceso total al disco. Sweepy solo lee tamaños y no limpia nada hasta que tú lo digas.
 </details>

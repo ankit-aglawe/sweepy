@@ -81,7 +81,7 @@ https://github.com/user-attachments/assets/83cd5b42-0ac2-4d9d-a1b6-41d3f264f8cf
 <details>
 <summary><b>Mac에서 처음 열 때</b></summary>
 
-Sweepy는 아직 Apple 서명이 없어서 처음 열 때 macOS가 확인을 요청해요. Sweepy를 연 다음 **시스템 설정 → 개인정보 보호 및 보안**으로 가서 **확인 없이 열기**를 클릭하세요. macOS 13, 14에서는 Sweepy를 오른쪽 클릭하고 **열기**를 선택해도 돼요.
+Sweepy는 Apple 공증을 받아서 다른 앱처럼 바로 열려요. 처음 한 번만 macOS가 열지 확인하니 **열기**를 클릭하세요.
 
 휴지통과 앱 전용 캐시까지 세려면 Sweepy에서 **접근 허용**을 클릭하고 전체 디스크 접근 권한 목록에서 켜 주세요. Sweepy는 크기만 읽고, 직접 말하기 전에는 아무것도 정리하지 않아요.
 </details>

@@ -81,7 +81,7 @@ https://github.com/user-attachments/assets/83cd5b42-0ac2-4d9d-a1b6-41d3f264f8cf
 <details>
 <summary><b>在 Mac 上首次打开</b></summary>
 
-Sweepy 还没有 Apple 签名，所以第一次打开时 macOS 会询问。先打开 Sweepy，再前往**系统设置 → 隐私与安全性**，点击**仍要打开**。在 macOS 13 和 14 上，也可以右键点击 Sweepy，然后选择**打开**。
+Sweepy 已通过 Apple 公证，可以像其他应用一样直接打开。第一次打开时，macOS 只会确认你是否要打开它：点击**打开**即可。
 
 如果想统计废纸篓和应用自己的缓存，在 Sweepy 里点击**允许访问**，然后在完全磁盘访问权限列表中打开它。Sweepy 只读取大小，你确认之前不会清理任何东西。
 </details>
