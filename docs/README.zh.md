@@ -14,7 +14,7 @@
     <a href="https://github.com/ankit-aglawe/sweepy/stargazers"><img src="https://img.shields.io/github/stars/ankit-aglawe/sweepy?style=flat-square&color=fbd34d" alt="GitHub stars"></a>
   </p>
   <p>
-    <a href="https://sweepy.sh/zh/download.html"><b>下载</b></a> · <a href="https://sweepy.sh/zh/">官网</a> · <a href="https://sweepy.sh/demo.html?lang=zh">试试在线演示</a>
+    <a href="https://sweepy.sh/zh/download.html"><b>下载</b></a> · <a href="https://sweepy.sh/zh/">官网</a> · <a href="https://sweepy.sh/demo.html?lang=zh">试试在线演示</a> · <a href="https://atomgit.com/ankit-aglawe/sweepy">国内 AtomGit 托管</a>
   </p>
 </div>
 
